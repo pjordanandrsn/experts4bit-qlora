@@ -43,7 +43,8 @@ def door():
     return {"others_cores": cores}
 
 
-def run(box):
+def run(box, red=red, program="dnm_pad_card.py", parts=None, reads="dnm_pad_reading"):
+    """``red``, ``program``, ``parts`` and ``reads``: whose processes, by which program, and what their reading is called. dnm_bucket_box.py gives its own."""
     own, env = K.ready(box)
     py, failed = f"{own['env']}/bin/python", {}
     try:
@@ -51,7 +52,7 @@ def run(box):
     except B.Stop as e:                                    # each process asks for them again by itself
         failed["alpaca"] = e.said
     with K.Watched(box.receipts / "gpuclk.txt"):
-        for name, (receipt, most) in PARTS.items():
+        for name, (receipt, most) in (parts or PARTS).items():
             try:
                 left = box.until - time.monotonic()
                 if left < LEAST_S:
@@ -61,12 +62,12 @@ def run(box):
                     own_env = {**env, **red.loop.COMMON, **W.threads(), "CUBLAS_WORKSPACE_CONFIG": ":4096:8"}
                 else:
                     own_env = {**env, **red.environment(red.SHORT[name.split("-")[1]], box.work / "out" / name)}
-                box.step(f"{name}-log", [py, f"{box.kit}/bench/dnm/dnm_pad_card.py", name, "--out", str(box.receipts), "--until", f"{time.time() + left - 45:.0f}"], own_env, "dnm pad", whose="e4b")
+                box.step(f"{name}-log", [py, f"{box.kit}/bench/dnm/{program}", name, "--out", str(box.receipts), "--until", f"{time.time() + left - 45:.0f}"], own_env, "dnm pad", whose="e4b")
             except B.Stop as e:                            # the others are worth having without it, and what it wrote down itself is read
                 failed[name] = e.said
                 if not (box.receipts / f"{receipt}.json").exists():
                     box.write(receipt, {"failed": str(e)})
-    return K.told(box, red, failed, "dnm_pad_reading")
+    return K.told(box, red, failed, reads)
 
 
 if __name__ == "__main__":
