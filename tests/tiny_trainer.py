@@ -63,8 +63,10 @@ def card(checkpoint, monkeypatch, tmp_path):
     monkeypatch.setattr(route, "DECODED_FROM_ROWS", LONG_FROM, raising=False)
     monkeypatch.setattr("bitsandbytes.nn.modules.has_avx512bf16", lambda: False, raising=False)
     monkeypatch.setattr(transformers, "AutoTokenizer", SimpleNamespace(from_pretrained=lambda *a, **k: SimpleNamespace(pad_token_id=0, eos_token_id=0)))
-    for name, value in (("synchronize", lambda *a: None), ("reset_peak_memory_stats", lambda *a: None), ("max_memory_allocated", lambda *a: 5), ("memory_stats", lambda *a: {"num_alloc_retries": 0})):
+    for name, value in (("reset_peak_memory_stats", lambda *a: None), ("max_memory_allocated", lambda *a: 5), ("memory_stats", lambda *a: {"num_alloc_retries": 0})):
         monkeypatch.setattr(torch.cuda, name, value)
+    if not torch.cuda.is_available():                      # beside a real card the trainer's clock takes that card's events, and reads them after this wait
+        monkeypatch.setattr(torch.cuda, "synchronize", lambda *a: None)
     monkeypatch.setenv("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
     monkeypatch.setitem(train_determinism.STATE, "enabled", False)
     monkeypatch.setattr(sys.modules["torch.utils.deterministic"], "fill_uninitialized_memory", True)
