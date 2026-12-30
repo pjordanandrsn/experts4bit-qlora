@@ -4,6 +4,7 @@ test_keep_layers.py's tiny model, whose stand-ins run on a CPU: the same bytes, 
 from __future__ import annotations
 
 import contextlib
+import os
 import weakref
 
 import pytest
@@ -17,7 +18,7 @@ import test_dnm_card as small  # noqa: E402
 import test_dnm_loop as loop  # noqa: E402
 import test_keep_layers as layers  # noqa: E402
 import test_train_pad_experts as pads  # noqa: E402
-from experts4bit_qlora import recipe  # noqa: E402
+from experts4bit_qlora import recipe, resume  # noqa: E402
 from experts4bit_qlora import train as T  # noqa: E402
 from experts4bit_qlora.engines import kept_tensors  # noqa: E402
 from experts4bit_qlora.engines import pad_experts as P  # noqa: E402
@@ -63,6 +64,8 @@ def test_a_kept_layer_holds_no_more_than_its_price_with_the_padding_left_out(che
     ids = torch.randint(0, layers.VOCAB, (2, 256), generator=torch.Generator().manual_seed(3))
     mask = torch.ones_like(ids)
     mask[-1, 96:] = 0                                                  # on the right, as the trainer pads
+    if left_out:
+        monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS", "1")               # the trainer asks for it then
 
     def made(*a, **k):
         model = _model(*a, **k)
@@ -81,7 +84,7 @@ def test_a_kept_layer_holds_no_more_than_its_price_with_the_padding_left_out(che
 @pytest.mark.parametrize("left_out", ["0", "1"])
 def test_the_trainer_ends_where_it_ends_without_it(trained, monkeypatch, left_out):
     monkeypatch.setenv(P.ENV, left_out)
-    monkeypatch.setenv(kept_tensors.COMPACT, "1")
+    monkeypatch.setenv("NF4_QLORA_PAD_BUCKETS", "1")
     without = trained("both")
     monkeypatch.setenv(T.KEEP_ENV, "50")
     doc = trained("both")
@@ -89,17 +92,23 @@ def test_the_trainer_ends_where_it_ends_without_it(trained, monkeypatch, left_ou
     said = [x for x in doc["log"] if " kept instead of " in x or "kept layers:" in x]
     passes = len(doc["batches"]) * layers.LAYERS
     assert len(said) == 2 and "under 50 GB (E4B_TRAIN_KEEP_LAYERS_GB)" in said[0] and f"kept layers: {passes} of {passes} layer passes" in said[1]
-    assert not any(" kept instead of " in x or "kept layers:" in x for x in without["log"])
+    assert not any(" kept instead of " in x or "kept layers:" in x for x in without["log"]) and kept_tensors.COMPACT not in os.environ and not kept_tensors._ASKED
 
 
-@pytest.mark.parametrize("times", [1, 2])
-def test_a_full_card_ends_the_keeping_first_and_halves_the_budget_only_then(trained, monkeypatch, times):
-    monkeypatch.setenv(kept_tensors.COMPACT, "1")
+@pytest.mark.parametrize("budget, floor, times", [(96, 16, 1), (96, 16, 2), (96, 96, 1), (96, 256, 1), (0, 256, 1), (96, 256, 2)])
+def test_a_full_card_ends_the_keeping_first_and_halves_the_budget_only_then(trained, monkeypatch, budget, floor, times):
+    monkeypatch.setitem(loop.red.COMMON, "TOKEN_BUDGET", str(budget))
     monkeypatch.setenv(T.KEEP_ENV, "50")
-    failed = []
+    failed, models = [], []
 
     def low(Trainer):
-        Trainer._MIN_TOKEN_BUDGET = 16
+        Trainer._MIN_TOKEN_BUDGET = floor
+        load = Trainer.load_moe_4bit_streaming
+
+        def loaded(*a, **k):
+            models.append(load(*a, **k))
+            return models[-1]
+        Trainer.load_moe_4bit_streaming = loaded
 
     @contextlib.contextmanager
     def full():
@@ -110,11 +119,17 @@ def test_a_full_card_ends_the_keeping_first_and_halves_the_budget_only_then(trai
             yield
     backward = deterministic.deterministic_backward
     monkeypatch.setattr(deterministic, "deterministic_backward", full)
+    if floor > budget and times > 1:                                   # nothing is left to give up
+        with pytest.raises(torch.cuda.OutOfMemoryError):
+            trained("both", low)
+        return
     doc = trained("both", low)
     ooms = [x for x in doc["log"] if "[oom]" in x]
-    assert len(ooms) == times and "recomputed from here on" in ooms[0] and doc["budget"] == (96 if times == 1 else 48)
+    assert len(ooms) == times and "recomputed from here on" in ooms[0] and doc["budget"] == (budget if times == 1 else 48)
+    assert kept_tensors.COMPACT not in os.environ and not kept_tensors._ASKED and not any("forward" in layer.__dict__ for layer in models[0][0].model.layers)
     assert not any("kept layers:" in x for x in doc["log"])            # nothing was kept to the end
     monkeypatch.delenv(T.KEEP_ENV)
+    monkeypatch.setenv(kept_tensors.COMPACT, "0")
     monkeypatch.setitem(loop.red.COMMON, "TOKEN_BUDGET", str(doc["budget"]))
     failed.extend([1] * 9)
     clean = trained("both", low)
@@ -147,14 +162,22 @@ def test_the_trainer_does_not_hold_the_logits_in_the_backward(trained, monkeypat
 @pytest.mark.parametrize("env, says", [
     ({T.KEEP_ENV: "lots"}, "a peak in GB"), ({T.KEEP_ENV: "-1"}, "a peak in GB"), ({T.KEEP_ENV: "inf"}, "a peak in GB"), ({T.KEEP_ENV: "nan"}, "a peak in GB"),
     ({T.KEEP_ENV: "24", "FAST_TRAIN": "0"}, "FAST_TRAIN=1"), ({T.KEEP_ENV: "24", "OFFLOAD_EXPERTS": "1"}, "OFFLOAD_EXPERTS=0"), ({T.KEEP_ENV: "24", "TRAIN_ROUTER": "1"}, "TRAIN_ROUTER=0"),
-    ({T.KEEP_ENV: "24", "TRAIN_EXPERTS": "0"}, "TRAIN_EXPERTS=1"), ({T.KEEP_ENV: "24", "TRAIN_ATTENTION": "0"}, "TRAIN_ATTENTION=1"), ({T.KEEP_ENV: "24", "QUANT_TYPE": "fp4"}, "QUANT_TYPE=nf4")],
+    ({T.KEEP_ENV: "24", "TRAIN_EXPERTS": "0"}, "TRAIN_EXPERTS=1"), ({T.KEEP_ENV: "24", "TRAIN_ATTENTION": "0"}, "TRAIN_ATTENTION=1"), ({T.KEEP_ENV: "24", "QUANT_TYPE": "fp4"}, "QUANT_TYPE=nf4"),
+    ({T.KEEP_ENV: "24", P.ENV: "0"}, "NF4_QLORA_PAD_BUCKETS=1 beside"), ({T.KEEP_ENV: "24", "NF4_QLORA_PAD_BUCKETS": "0"}, "buckets away"), ({T.KEEP_ENV: "24", "NF4_QLORA_PAD_BUCKETS_MIN_ROWS": "99999"}, "buckets away"),
+    ({T.KEEP_ENV: "24", "NF4_QLORA_LEAN_DELTA": "0"}, "hold more than the price"), ({T.KEEP_ENV: "24", "E4B_MOE_KEEP_LAYERS": "all"}, "use one of the two"), ({T.KEEP_ENV: "24", "_ABSMAX_DQ_ENV": "off"}, "E4B_ABSMAX_DQ unset, 0 or 1"),
+    ({T.KEEP_ENV: "24", "MODEL": "olmoe"}, "OlmoeForCausalLM is not supported")],
     ids=lambda x: " ".join(f"{k[-14:]}={v}" for k, v in x.items()) if isinstance(x, dict) else "")
-def test_what_it_cannot_do_is_refused_before_the_load(trained, monkeypatch, env, says):
+def test_what_it_cannot_do_is_refused_before_the_load(trained, monkeypatch, tmp_path, env, says):
+    if "MODEL" in env:
+        (tmp_path / "olmoe").mkdir()
+        (tmp_path / "olmoe/config.json").write_text('{"model_type": "olmoe", "architectures": ["OlmoeForCausalLM"]}', encoding="utf-8")
+        env = {**env, "MODEL": str(tmp_path / "olmoe")}
+
     def none(Trainer):
         for k, v in env.items():                                       # after the run's own variables, which name some of these
             monkeypatch.setenv(k, v)
             if hasattr(Trainer, k):
-                setattr(Trainer, k, v if k == "QUANT_TYPE" else v == "1")
+                setattr(Trainer, k, v == "1" if isinstance(getattr(Trainer, k), bool) else v)
         Trainer.load_moe_4bit_streaming = lambda *a, **k: pytest.fail("the model was loaded")
     with pytest.raises(SystemExit, match=says):
         trained("both", none)
@@ -162,9 +185,45 @@ def test_what_it_cannot_do_is_refused_before_the_load(trained, monkeypatch, env,
 
 def test_what_only_the_model_shows_is_refused_with_the_reason(trained, monkeypatch):
     monkeypatch.setenv(T.KEEP_ENV, "50")
-    monkeypatch.setenv("E4B_MOE_KEEP_LAYERS", "1")
-    with pytest.raises(SystemExit, match="E4B_TRAIN_KEEP_LAYERS_GB=50: keep_layers_under: .*use one of the two"):
-        trained("both")
+
+    def loads(change):
+        def do(Trainer):
+            load = Trainer.load_moe_4bit_streaming
+
+            def loaded(*a, **k):
+                got = load(*a, **k)
+                change(Trainer, got[0])
+                return got
+            Trainer.load_moe_4bit_streaming = loaded
+        return do
+    with pytest.raises(SystemExit, match="E4B_TRAIN_KEEP_LAYERS_GB=50: keep_layers_under: attention runs as 'eager'"):
+        trained("both", loads(lambda Trainer, model: setattr(model.config, "_attn_implementation", "eager")))
+    with pytest.raises(SystemExit, match="absmax as compressed, and 1 are. Set E4B_ABSMAX_DQ=0"):
+        trained("both", loads(lambda Trainer, model: setattr(Trainer, "apply_absmax_dq", lambda *a, **k: 1)))
+
+
+def test_a_snapshot_does_not_take_the_settings_own_variable_for_the_users(checkpoint, monkeypatch):
+    before = resume.other_env()
+    model = _model(checkpoint, monkeypatch, gb=50.0)
+    assert os.environ[kept_tensors.COMPACT] == "1" and kept_tensors.COMPACT not in resume.other_env()
+    model._e4b_kept_layers.remove()
+    assert kept_tensors.COMPACT not in before
+    monkeypatch.setenv(kept_tensors.COMPACT, "1")
+    assert kept_tensors.COMPACT in resume.other_env()
+
+
+def test_the_rows_of_a_failed_step_come_again_at_a_budget_of_nothing():
+    rows = [{"input_ids": [i], "labels": [i]} for i in range(3)]
+    stream = T._BatchStream(rows, 0, 0, "cpu")
+    took = lambda n: [int(stream.next()[0]) for _ in range(n)]  # noqa: E731
+    assert took(2) == [0, 1]
+    stream.commit()
+    assert took(3) == [2, 0, 1]
+    stream.rewind(0)
+    assert took(4) == [2, 0, 1, 2]
+    stream.rewind(0)
+    stream.rewind(0)
+    assert took(5) == [2, 0, 1, 2, 0]
 
 
 @pytest.mark.parametrize("value", ["", "0", "0.0"])

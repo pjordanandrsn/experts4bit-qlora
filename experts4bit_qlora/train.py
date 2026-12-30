@@ -186,6 +186,7 @@ KEEP_ENV = "E4B_TRAIN_KEEP_LAYERS_GB"
 def _keep_layers_gb():
     """``E4B_TRAIN_KEEP_LAYERS_GB``: the peak in GB under which whole decoder layers are kept instead of recomputed (engines/keep_layers.py), or None. What
     can be seen before the load is refused before it."""
+    from .engines import keep_layers, pad_experts
     raw = os.environ.get(KEEP_ENV, "").strip()
     try:
         gb = float(raw or 0)
@@ -198,9 +199,19 @@ def _keep_layers_gb():
     why = [text for wrong, text in (
         (not FAST_TRAIN, "FAST_TRAIN=1 (the fused expert path)"), (OFFLOAD_EXPERTS, "the experts on the card (OFFLOAD_EXPERTS=0)"),
         (not TRAIN_EXPERTS or not TRAIN_ATTENTION, "both adapters (TRAIN_EXPERTS=1 and TRAIN_ATTENTION=1)"), (TRAIN_ROUTER, "a frozen router (TRAIN_ROUTER=0)"),
-        (QUANT_TYPE != "nf4", "QUANT_TYPE=nf4")) if wrong]
+        (QUANT_TYPE != "nf4", "QUANT_TYPE=nf4"), (_ABSMAX_DQ_ENV not in ("", "0", "1"), "E4B_ABSMAX_DQ unset, 0 or 1"),
+        # the price takes the padded places for rows, and the kernel's own gate for buckets sees the real ones
+        (not pad_experts.experts_see_padding() and os.environ.get("NF4_QLORA_PAD_BUCKETS", "").strip() != "1", f"NF4_QLORA_PAD_BUCKETS=1 beside {pad_experts.ENV}=0")) if wrong]
     if why:
         raise SystemExit(f"{KEEP_ENV}={raw}: a kept layer has a price only with " + ", ".join(why))
+    if os.environ.get("E4B_MOE_KEEP_LAYERS", "").strip() not in ("", "0"):
+        raise SystemExit(f"{KEEP_ENV}={raw} and E4B_MOE_KEEP_LAYERS both keep layers; use one of the two")
+    if more := keep_layers.refused_environment():
+        raise SystemExit(f"{KEEP_ENV}={raw}: {more}")
+    from transformers import AutoConfig
+    named = getattr(AutoConfig.from_pretrained(MODEL), "architectures", None) or []
+    if named and not set(named) & set(keep_layers.SUPPORTED):
+        raise SystemExit(f"{KEEP_ENV}={raw}: {named[0]} is not supported ({', '.join(keep_layers.SUPPORTED)})")
     return gb
 
 
@@ -268,7 +279,9 @@ class _BatchStream:
     def rows(self):
         """The next micro-batch's rows; [] at the end of a pass."""
         if self.budget <= 0:
-            return list(islice(self.it, 1))
+            while self.buf and self.buf[0] is None:                     # what rewind() has put back comes first
+                self.out.append(self.buf.pop(0))
+            return [self.buf.pop(0)] if self.buf else list(islice(self.it, 1))
         rows, width = [], 0
         while True:
             if not self.buf:
@@ -414,7 +427,7 @@ def _print_env_help(which: str) -> None:
         ("E4B_DRIVER_MARGIN_MIB", "0", "MiB of the card PyTorch may not take, so that CUDA has room for itself; 256 is what lane CC12 measured on two 12 GB cards"),
         ("E4B_TRAIN_PAD_MASK", "1", "0 leaves the padding mask out of the training forward: rows are padded on the right, so no token sees the padding"),
         ("E4B_TRAIN_PAD_EXPERTS", "1", "0 leaves the padding out of the experts in training: nothing reads what they make of it"),
-        ("E4B_TRAIN_KEEP_LAYERS_GB", "0", "keep whole decoder layers instead of recomputing them, for each micro-batch as many as fit under this many GB allocated; give a number well below the card's size (Qwen3-MoE, FAST_TRAIN=1, experts on the card)"),
+        ("E4B_TRAIN_KEEP_LAYERS_GB", "0", "keep whole decoder layers instead of recomputing them, for each micro-batch as many as fit under this many GB allocated; give a number well below the card's size (Qwen3-MoE, FAST_TRAIN=1, experts on the card, both adapters, a frozen router)"),
         ("DO_GEN", "1", "sample generations during training"),
         ("SEED", "0", "torch manual seed"),
         ("OUT", "./experts4bit-lora-out", "adapter output dir"),
@@ -837,6 +850,8 @@ def main():
     pad_mask = _wants_pad_mask(model.config)
     if not pad_in_experts:
         log(f"{pad_experts.leave_padding_out(model)} expert stacks leave the padding out ({pad_experts.ENV}=0)")
+    if keep_gb and ABSMAX_DQ and absmax_stacks != sum(type(m).__name__ == "ExpertsLoRA" for m in model.modules()):
+        raise SystemExit(f"{KEEP_ENV}={keep_gb:g}: the price takes every expert stack's absmax as compressed, and {absmax_stacks} are. Set E4B_ABSMAX_DQ=0")
     kept = _keep_layers(model, keep_gb) if keep_gb else None
     while step < STEPS:
         if _clock:
@@ -903,7 +918,7 @@ def main():
             # so back off and keep training. The whole step is discarded (a partial
             # backward has already accumulated some grads) and retried at half the budget, from
             # its own first row: the rows of the steps already taken do not come again.
-            if budget <= _MIN_TOKEN_BUDGET:
+            if budget <= _MIN_TOKEN_BUDGET and kept is None:
                 raise
             failed = True
         if failed:

@@ -56,9 +56,21 @@ HOLDS_MORE = {"NF4_QLORA_LEAN_DELTA": "0", "NF4_QLORA_COMPACT_BUCKETS": "0", "NF
 PEAK_EVERY = 16
 
 
+def refused_environment():
+    """Why no kept layer has a price under this environment, whatever the model; ``None`` when one can have."""
+    import os
+
+    from ..recipe import GNF4_PAD_BUCKETS_MIN_ROWS
+    more = [f"{name}={value}" for name, value in HOLDS_MORE.items() if os.environ.get(name, "").strip() == value]
+    if more:
+        return f"{' and '.join(more)}: with it a kept layer's adapters hold more than the price says"
+    if os.environ.get("NF4_QLORA_PAD_BUCKETS", "").strip().lower() not in ("", "auto", "1") or int(os.environ.get("NF4_QLORA_PAD_BUCKETS_MIN_ROWS") or 0) > GNF4_PAD_BUCKETS_MIN_ROWS:
+        return "NF4_QLORA_PAD_BUCKETS=0, or a higher NF4_QLORA_PAD_BUCKETS_MIN_ROWS than the default, takes buckets away that the price counts on"
+    return None
+
+
 def _refusal(model, layers):
     """Why this model, as it stands, can't keep whole layers; ``None`` when it can."""
-    import os
     import sys
 
     from ..lora import ExpertsLoRA
@@ -89,9 +101,8 @@ def _refusal(model, layers):
                                      ("the rotary embedding (E4B_FUSED_ROPE)", getattr(rotary, "_e4b_fused_rope", False))) if not on]
     if unfused:
         return f"{' and '.join(unfused)} must run fused, which needs Triton: unfused they hold more than the price says"
-    more = [f"{name}={value}" for name, value in HOLDS_MORE.items() if os.environ.get(name, "").strip() == value]
-    if more:
-        return f"{' and '.join(more)}: with it a kept layer's adapters hold more than the price says"
+    if more := refused_environment():
+        return more
     import nf4_qlora
     if not hasattr(nf4_qlora, "_compact_delta_enabled"):
         return f"the installed grouped-nf4-gemm has no compact adapter form ({kept_tensors.COMPACT}); upgrade it"
@@ -168,7 +179,7 @@ class KeptLayers:
         if peak > max(self.limit_bytes, self.warned_at + 10 ** 8):
             self.warned_at = peak
             warnings.warn(f"[e4b.keep_layers] the peak is {peak / 1e9:.2f} GB, {(peak - self.limit_bytes) / 1e9:.2f} over the {self.limit_bytes / 1e9:g} GB "
-                          "asked for. The choice of layers does not change; set a lower limit.", RuntimeWarning, stacklevel=2)
+                          "asked for. The choice of layers does not change; set a lower limit. An evaluation or a generation counts too.", RuntimeWarning, stacklevel=2)
         return peak
 
     def report(self) -> dict:

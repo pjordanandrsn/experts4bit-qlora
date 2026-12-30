@@ -22,6 +22,7 @@ import os
 
 import torch
 
+from .engines import kept_tensors
 from .engines.chunked_lm_loss import update_logits_limit
 
 SCHEMA = "e4b-train-resume/1"
@@ -85,8 +86,9 @@ def after_load(model, opt, data, eval_data, absmax_stacks):
 
 def other_env():
     """The library's other variables, by a digest of the value: a snapshot travels, and ``E4B_TOKEN`` is a server's password."""
+    ours = {kept_tensors.COMPACT} if kept_tensors._ASKED else set()          # set by keep_layers_under and not from outside
     return {k: hashlib.sha256(v.encode()).hexdigest()[:12] for k, v in os.environ.items()
-            if k.startswith(("E4B_", "GNF4_", "NF4_")) and k not in MATH_ENV and k != "E4B_TOKEN"}
+            if k.startswith(("E4B_", "GNF4_", "NF4_")) and k not in MATH_ENV and k != "E4B_TOKEN" and k not in ours}
 
 
 def _files(paths):
