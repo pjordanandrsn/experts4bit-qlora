@@ -390,6 +390,13 @@ def _print_env_help(which: str) -> None:
         cur = _os.environ.get(k.split(" /")[0])
         mark = f"  [set: {cur}]" if cur is not None else ""
         print(f"  {k:<17} default={d:<26} {h}{mark}")
+    if which == "train":
+        # bench/dnm/RESULTS-dnm.md, the seventh, eighth and ninth box: what was measured, and nothing about other cards or models
+        print("\nfaster with FAST_TRAIN=1 and rows of unlike length (each off by default; the last needs a grouped-nf4-gemm that knows it):\n"
+              "  E4B_TRAIN_PAD_MASK=0 E4B_TRAIN_PAD_EXPERTS=0 GNF4_DECODED_FROM_ROWS=on\n"
+              "  Together they took 54 % less time for 80 steps of Qwen3-30B-A3B, all on one RTX 5090, with TOKEN_BUDGET=4096, and ended at\n"
+              "  the same held-out loss. They held 1.4 GB more. SORT_ROWS=256 took another 17 % off one pass over 4,000 rows. It makes\n"
+              "  fewer steps of a pass, and the held-out loss was higher until about 3,000 rows. (bench/dnm/RESULTS-dnm.md)")
     print("\nexample:\n  MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=100 \\\n"
           f"    python -m experts4bit_qlora.{which}")
 

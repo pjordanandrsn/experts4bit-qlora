@@ -57,6 +57,17 @@ def test_help_lists_the_knob(monkeypatch, capsys):
     assert "FAST_TRAIN" in out and "enable_fast_train(dgrad=True)" in out and "implies FAST_TRAIN=1" in out
 
 
+def test_help_names_the_measured_switches_together(monkeypatch, capsys):
+    """Lane DNM's seventh box compared the three only together, so the text names them on one line, and with where they were measured."""
+    train = _reload(monkeypatch)
+    train._print_env_help("train")
+    out = capsys.readouterr().out
+    assert "  E4B_TRAIN_PAD_MASK=0 E4B_TRAIN_PAD_EXPERTS=0 GNF4_DECODED_FROM_ROWS=on\n" in out
+    assert "each off by default" in out and "TOKEN_BUDGET=4096" in out and "bench/dnm/RESULTS-dnm.md" in out
+    train._print_env_help("infer")
+    assert "E4B_TRAIN_PAD_MASK=0" not in capsys.readouterr().out
+
+
 def test_checkpointing_is_enabled_before_the_fused_path_and_not_again():
     """enable_fast_train routes only already-checkpointed layers through e4b's reentrant checkpoint, and a second
     gradient_checkpointing_enable puts Hugging Face's back: under FAST_TRAIN the trainer enables it first and skips the later
