@@ -4,7 +4,7 @@
 
 With the three switches on, sorting 256 rows by length at a time in place of 64 (`SORT_ROWS=256`) takes another 17 % off one pass, and it ends at a held-out loss that is no higher. Measured together against today's settings the four take 56 % less time. One micro-batch of 8,192 places in place of two of 4,096 saves another 6 % and ends 0.8 % higher, so it isn't recommended.
 
-At the trainer's default token budget, 2,048, single steps take 20 % less time with the three switches and 27 % less if the adapters' products are also padded by buckets in every call (`NF4_QLORA_PAD_BUCKETS=1`). Whole trainings there are not read yet. A held-out evaluation with several rows in one forward (`EVAL_TOKENS=4096`) is 13 to 14 times as fast with the experts on the card and gives the same number.
+At the trainer's default token budget, 2,048, single steps take 20 % less time with the three switches and 27 % less if the adapters' products are also padded by buckets in every call (`NF4_QLORA_PAD_BUCKETS=1`). Five whole trainings each with all four took 191 s in place of 233, 18 % less, and ended at the same loss with the same memory. That host's processor was slow and seems to have held them back. A held-out evaluation with several rows in one forward (`EVAL_TOKENS=4096`) is 13 to 14 times as fast with the experts on the card and gives the same number.
 
 Whole decoder layers kept instead of recomputed (`E4B_TRAIN_KEEP_LAYERS_GB=28`, new in the trainer) take another 10 % off a step at 2,048 places and 7 % at 4,096, beside all four settings and with the same gradients, byte for byte. They hold 1.8 and 3.3 GB more.
 
@@ -72,6 +72,40 @@ Gradient checkpointing runs every decoder layer twice. `E4B_TRAIN_KEEP_LAYERS_GB
 
 **What this doesn't show:** a whole training with it, today's settings without the other four, other models, cards with less memory, and rows longer than alpaca's.
 
+# The fourteenth box: whole trainings at the trainer's default token budget
+
+**Read on 2026-12-30.** [Amendment 12](DNM-AMENDMENT-12.md) was public before it ran. Kit: `c51422079`. Five seeds, each with today's settings and with all four new ones, on the same rows in the same order: 124 steps of two micro-batches of up to 2,048 places, once through 4,000 rows. All ten runs count. The verdict is **`AS GOOD`** for both losses, and **`PAYS`** for the time.
+
+| seed | held-out loss, today | new | training's own loss, today | new | time, today | new |
+|---|---:|---:|---:|---:|---:|---:|
+| 0 | 1.0414 | 1.0407 | 1.2155 | 1.2157 | 236 s | 194 s |
+| 1 | 1.0472 | 1.0415 | 1.2163 | 1.2156 | 232 s | 190 s |
+| 2 | 1.0382 | 1.0406 | 1.2154 | 1.2157 | 232 s | 191 s |
+| 3 | 1.0387 | 1.0398 | 1.2162 | 1.2160 | 232 s | 190 s |
+| 4 | 1.0464 | 1.0441 | 1.2151 | 1.2160 | 231 s | 191 s |
+
+| new against today, within a seed | the mean | 95 % interval |
+|---|---:|---:|
+| held-out loss, 128 rows, 2.9852 before training | 0.10 % lower | 0.47 % lower to 0.28 % higher |
+| training's own loss, steps 31 to 124 | 0.01 % higher | 0.05 % lower to 0.07 % higher |
+| time of all steps | 41.3 s less, **18 %** | 40.2 to 42.5 s |
+
+- Real tokens a second: 1,354 with today's settings, 1,646 with the new ones.
+- The peak of the memory was the same: 26.10 GB with today's settings and 26.11 with the new ones.
+- `GNF4_DECODED_FROM_ROWS=on` hardly acts at this budget: 4 % of the products were decoded once.
+- **On this host the processor seems to set the pace of the new settings.** A micro-batch took 765 ms with them, with a standard deviation of 19 ms from step to step, and 933 ± 54 ms with today's. The card drew about 400 W with them and 500 W, its limit, with today's. On the fifteenth box the same four settings kept the card at 500 W and took 641 ms. No run was made to prove it.
+
+| expected | read |
+|---|---|
+| `AS GOOD` | yes |
+| the held-out losses of a seed within 0.5 %, the training's own within 0.1 % | 0.54 % once, otherwise within 0.23 %; the training's own within 0.07 % |
+| 25 to 35 % of the time saved | **less: 18 %** |
+| the same peak of the memory | yes |
+
+**What follows by the plan:** the trainer's text names the four settings together for this token budget, with both times, the memory and the losses, and with the note that the first one hardly acts there. All stay off by default. Another default is the owner's choice.
+
+**What this doesn't show:** which of the four a difference comes from, other models or data, longer trainings, and offloaded experts.
+
 # The thirteenth box: the adapters padded by buckets in every call
 
 **Read on 2026-12-30.** [Amendment 10](DNM-AMENDMENT-10.md) and, for this box, [Amendment 11](DNM-AMENDMENT-11.md) were public before it ran. Kit: `1d042f71d`. The four settings took turns inside the installed trainer's own loop, on the same rows and with the same weights. All 48 turns of the 24 groups count at both token budgets. The card ran at 2,805 MHz.
@@ -113,7 +147,7 @@ Gradient checkpointing runs every decoder layer twice. `E4B_TRAIN_KEEP_LAYERS_GB
 
 On two boxes of an earlier lane buckets had cost time in calls of about 4,000 rows. Here the calls have about 10,000 rows on average at the shorter token budget, so nothing is said of calls as short as those.
 
-**What follows:** whole trainings with all four settings at the trainer's default token budget ([Amendment 12](DNM-AMENDMENT-12.md)). Its box was rented after the first two parts of this one were read, as its plan says. The trainer's text names buckets only once that is read. The tenth and the eleventh box, for the same two tests as this one and the twelfth, measured nothing: their machines were refused or too slow for the install.
+**What follows:** whole trainings with all four settings at the trainer's default token budget ([Amendment 12](DNM-AMENDMENT-12.md)). Its box was rented after the first two parts of this one were read, as its plan says. The trainer's text names buckets since that was read. The tenth and the eleventh box, for the same two tests as this one and the twelfth, measured nothing: their machines were refused or too slow for the install.
 
 # The twelfth box: several rows in one forward of an evaluation
 
