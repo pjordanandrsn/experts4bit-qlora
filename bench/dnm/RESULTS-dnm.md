@@ -2,6 +2,8 @@
 
 **Six trainings each, Qwen3-30B-A3B on one RTX 5090, 4,000 rows of alpaca, about half of all positions padding: 302 s with today's settings, 139 s with all three switches.** The held-out loss ends 0.12 % lower (95 % interval: 0.25 % lower to 0.01 % higher), which is `AS GOOD`. The new setting holds 1.5 GB more memory at its peak.
 
+With the three switches on, sorting 256 rows by length at a time in place of 64 (`SORT_ROWS=256`) takes another 17 % off one pass, and it ends at a held-out loss that is no higher.
+
 What each switch saves of a step:
 
 | switches, all off by default | one by one | layer-major, experts offloaded |
@@ -21,6 +23,46 @@ On long micro-batches with little padding (about 3,800 positions, the fourth box
 | no padding mask | `E4B_TRAIN_PAD_MASK=0` | **`PAYS`** | 8 % |
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
+
+# The eighth box: 256 rows sorted at a time in place of 64
+
+**Read on 2026-12-30.** [Amendment 7](DNM-AMENDMENT-7.md) was public before it ran. Kit: `38db76595`. Six seeds, each with 64 and with 256 rows sorted by length at a time, once through the same 4,000 rows. The three switches are on in all twelve runs, and all twelve count. The verdict is **`AS GOOD`**, and **`PAYS`** for the time.
+
+| | `SORT_ROWS=64`, the default | `SORT_ROWS=256` |
+|---|---:|---:|
+| time of all steps for 4,000 rows | 131 s | 109 s, **17 % less** (20.4 to 23.9 s) |
+| steps of two micro-batches | 80 | 51 |
+| padding | 49 % | 23 % |
+| tokens a micro-batch | 1,965 | 3,077 |
+| held-out loss at the end, the mean of the six seeds | 1.0419 | 1.0364 |
+| peak of the memory | 25.4 GB | 24.8 GB |
+
+**The held-out loss ends 0.56 % lower with 256** (95 % interval: 0.78 to 0.34 % lower). It was to be at most 1 % higher. **It learns more slowly at first:** after about 500 rows its loss is 10 % higher, because it has made a third fewer steps.
+
+| rows trained on, about | held-out loss, 64 | 256 |
+|---:|---:|---:|
+| 0 | 2.985 | 2.985 |
+| 500 | 1.102 | 1.212 |
+| 1,000 | 1.077 | 1.093 |
+| 1,500 | 1.058 | 1.061 |
+| 2,000 | 1.053 | 1.052 |
+| 2,500 | 1.058 | 1.050 |
+| 3,000 | 1.045 | 1.043 |
+| 3,500 | 1.042 | 1.038 |
+| 4,000 | 1.042 | 1.036 |
+
+From about 3,000 rows on both stay within 1 % of their end. **So this isn't a statement about how much a training learns from each row.** A training that stops after 1,000 rows is better off with 64.
+
+| expected | read |
+|---|---|
+| `PAYS`, with 15 to 25 % of the time saved: 134 and 108 s | yes: 17 %, 131 and 109 s |
+| `AS GOOD` | yes |
+| at the first look a higher loss with 256 | yes, 10 % |
+| the peak of the memory within 2 GB | yes, 0.6 GB lower |
+
+**What follows by the plan:** the setting may go into a release. 64 stays the default, and another default is the owner's choice.
+
+**What this doesn't show:** trainings that end while the loss still falls, other rows or another order of them, and other models. Where all rows have one length, sorting changes nothing.
 
 # The seventh box: whole trainings with all three switches
 
