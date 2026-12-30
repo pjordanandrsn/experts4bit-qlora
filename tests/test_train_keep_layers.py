@@ -230,3 +230,13 @@ def test_the_rows_of_a_failed_step_come_again_at_a_budget_of_nothing():
 def test_without_a_number_every_layer_is_recomputed(monkeypatch, value):
     monkeypatch.setenv(T.KEEP_ENV, value)
     assert T._keep_layers_gb() is None
+
+
+def test_the_price_is_the_trainers_own_model_and_a_loop_that_holds_no_output(monkeypatch):
+    from experts4bit_qlora.engines import keep_layers
+    asked = []
+    monkeypatch.setattr(keep_layers, "keep_layers_under", lambda model, gb, setup: asked.append((model, gb, setup)))
+    monkeypatch.setattr(T, "TRAIN_ATTN_4BIT", True)
+    T._keep_layers("model", 24.0)
+    (model, gb, setup), = asked
+    assert (model, gb) == ("model", 24.0) and (setup.r, setup.alpha, setup.attn_4bit, setup.output_kept, setup.adapter_dtype) == (T.R, T.ALPHA, True, False, "bf16")
