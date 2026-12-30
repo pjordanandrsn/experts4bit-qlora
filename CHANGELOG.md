@@ -39,16 +39,15 @@ fused rotary was skipped.
 
 | Machine | `keep_layers_under_gb=24.0` | defaults |
 |---|---|---|
-| slower processor (one core: 18.3 million loop steps a second) | 1,761 and 1,822 ms | 2,247 and 2,219 ms |
-| faster processor (30.5 to 32.7) | 1,153 and 1,142 ms | 1,420 and 1,420 ms |
+| slower processor (one core: 18.5 million loop steps a second) | 1,853 and 1,856 ms | 2,290 and 2,264 ms |
+| faster processor (30.3) | 1,398 and 1,390 ms | 1,724 and 1,714 ms |
 
-Medians of steps 11 to 60, two draws each, with this release's package code before the switches for padded batches were added (all off by default; not run again since),
-torch 2.14.1 and Triton 3.7.1, which was installed separately. The requirement
-was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of processor; by that
-plan alone it is not established. Allowing a faster one was registered after the first machine had finished and before the second was rented. On the one step
-that was checked, all 576 gradient tensors were the same, byte for byte. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the
-whole card is estimated at 26.0 GB
-([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-25`).
+Medians of steps 11 to 60, two draws each, with this release's code and every new switch off, torch 2.14.1 and Triton 3.7.1, which was installed separately. The
+requirement was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of
+processor; by that plan alone it is not established. The code before the switches for padded batches were added met it too, on two other machines: 1,761 and
+1,822 ms, 1,153 and 1,142 ms. Other machines, so this shows no gain or loss. On the one step that was checked, all 576 gradient tensors were the same, byte for byte,
+with and without kept layers and before and after the switches. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the whole card is
+estimated at 26.0 GB ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-30`).
 
 **Serve**
 
