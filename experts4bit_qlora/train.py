@@ -445,6 +445,9 @@ def _print_env_help(which: str) -> None:
               "  Together they took 54 % less time for 80 steps of Qwen3-30B-A3B, all on one RTX 5090, with TOKEN_BUDGET=4096, and ended at\n"
               "  the same held-out loss. They held 1.4 GB more. SORT_ROWS=256 took another 17 % off one pass over 4,000 rows. It makes\n"
               "  fewer steps of a pass, and the held-out loss was higher until about 3,000 rows. (bench/dnm/RESULTS-dnm.md)\n"
+              "  E4B_TRAIN_KEEP_LAYERS_GB=28 on a card of 32 GB, beside those three and NF4_QLORA_PAD_BUCKETS=1: another 10 % off a step with\n"
+              "  TOKEN_BUDGET=2048 and 7 % with 4096, with the same gradients. It held up to 27.2 GB, 1.8 to 3.3 GB more, and 30.6 GB with\n"
+              "  PyTorch's cache. With 26 it was 4 % at both.\n"
               "  EVAL_TOKENS=4096, with all experts on the card: a look at 256 rows took 3 s in place of 40, and its loss was at most\n"
               "  0.19 % off. Not with OFFLOAD_EXPERTS=1: there one very short answer among 64 rows moved it by 0.3 %.")
     print("\nexample:\n  MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=100 \\\n"

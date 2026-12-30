@@ -64,6 +64,7 @@ def test_help_names_the_measured_switches_together(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "  E4B_TRAIN_PAD_MASK=0 E4B_TRAIN_PAD_EXPERTS=0 GNF4_DECODED_FROM_ROWS=on\n" in out
     assert "each off by default" in out and "TOKEN_BUDGET=4096" in out and "bench/dnm/RESULTS-dnm.md" in out
+    assert "E4B_TRAIN_KEEP_LAYERS_GB=28 on a card of 32 GB, beside those three and NF4_QLORA_PAD_BUCKETS=1" in out and "With 26 it was 4 % at both" in out
     assert "EVAL_TOKENS=4096, with all experts on the card" in out and "Not with OFFLOAD_EXPERTS=1" in out
     train._print_env_help("infer")
     assert "E4B_TRAIN_PAD_MASK=0" not in capsys.readouterr().out

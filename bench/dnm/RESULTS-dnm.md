@@ -6,6 +6,8 @@ With the three switches on, sorting 256 rows by length at a time in place of 64 
 
 At the trainer's default token budget, 2,048, single steps take 20 % less time with the three switches and 27 % less if the adapters' products are also padded by buckets in every call (`NF4_QLORA_PAD_BUCKETS=1`). Whole trainings there are not read yet. A held-out evaluation with several rows in one forward (`EVAL_TOKENS=4096`) is 13 to 14 times as fast with the experts on the card and gives the same number.
 
+Whole decoder layers kept instead of recomputed (`E4B_TRAIN_KEEP_LAYERS_GB=28`, new in the trainer) take another 10 % off a step at 2,048 places and 7 % at 4,096, beside all four settings and with the same gradients, byte for byte. They hold 1.8 and 3.3 GB more.
+
 What each switch saves of a step:
 
 | switches, all off by default | one by one | layer-major, experts offloaded |
@@ -25,6 +27,50 @@ On long micro-batches with little padding (about 3,800 positions, the fourth box
 | no padding mask | `E4B_TRAIN_PAD_MASK=0` | **`PAYS`** | 8 % |
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
+
+# The fifteenth box: whole decoder layers kept instead of recomputed
+
+**Read on 2026-12-30.** [Amendment 13](DNM-AMENDMENT-13.md) was public before it ran. Kit: `f8a5fc5fb`. The four settings took turns inside the installed trainer's own loop, on the same rows and with the same weights. All 48 turns of the 24 groups count at both token budgets. The card ran at 2,820 and 2,730 MHz and was limited to 500 W, below the usual 575.
+
+Gradient checkpointing runs every decoder layer twice. `E4B_TRAIN_KEEP_LAYERS_GB=28` keeps the last layers of a micro-batch instead, as many as fit under 28 GB of allocated memory. In all rows the lane's four settings are on: `E4B_TRAIN_PAD_EXPERTS=0`, `E4B_TRAIN_PAD_MASK=0`, `GNF4_DECODED_FROM_ROWS=on` and `NF4_QLORA_PAD_BUCKETS=1`.
+
+| `TOKEN_BUDGET=2048`, the trainer's default | layers kept of 48, on average | saves, ms a micro-batch | 95 % interval | share | memory at the peak | verdict |
+|---|---:|---:|---:|---:|---:|---|
+| layers kept under 28 GB | 17.1 | 64.4 | 59.0 to 69.9 | 10 % | 27.23 GB | **`PAYS`** |
+| layers kept under 26 GB | 7.3 | 28.8 | 26.6 to 31.0 | 4 % | 25.74 GB | **`PAYS`** |
+| A once more | 0 | 0.1 | -0.2 to 0.3 | 0 % | 25.45 GB | `NOTHING SHOWN` |
+
+| `TOKEN_BUDGET=4096` | layers kept of 48, on average | saves, ms a micro-batch | 95 % interval | share | memory at the peak | verdict |
+|---|---:|---:|---:|---:|---:|---|
+| layers kept under 28 GB | 12.2 | 56.3 | 51.4 to 61.3 | 7 % | 27.08 GB | **`PAYS`** |
+| layers kept under 26 GB | 6.9 | 31.3 | 27.7 to 34.9 | 4 % | 25.46 GB | **`PAYS`** |
+| A once more | 0 | -0.3 | -0.5 to 0.0 | 0 % | 23.77 GB | `NOTHING SHOWN` |
+
+| ms a micro-batch | every layer recomputed | under 26 GB | under 28 GB |
+|---|---:|---:|---:|
+| 2,048 places, 1,304 tokens on average | 641 | 612 | 577 |
+| 4,096 places, 1,958 tokens on average | 796 | 764 | 739 |
+
+"A once more" is the same setting as the one that all are held against. It says how well the clock reads zero.
+
+**The gradients are the same bytes:** all 576 adapters, in all four groups of rows, at both token budgets and under both limits, with 4 to 21 layers of 48 kept. This was read in the trainer's deterministic mode, in which a step repeats itself on the card.
+
+- **Both limits held.** The highest peak was 27.23 GB under 28 and 25.74 GB under 26, warm steps included. PyTorch had reserved up to 30.62 GB in all, on a card of 33.6 GB in the same unit.
+- A kept layer saves 3.8 to 3.9 ms at 2,048 places and 4.5 to 4.6 ms at 4,096. More of them fit into the shorter micro-batches.
+- A step behind one with kept layers takes no longer: 0.3 ms more at 2,048 places, and 0.1 ms less at 4,096.
+
+| expected | read |
+|---|---|
+| the same bytes for all three, at both token budgets | yes |
+| at 2,048 places 7 to 11 % saved under 28 GB, and 25 to 30 ms under 26 GB, where `PAYS` wasn't sure | yes, 10 %, and 29 ms |
+| at 4,096 places 6 to 9 % under 28 GB, and about 4 % under 26 GB | yes, 7 % and 4 % |
+| nothing between the two that are the same | yes |
+| at most 28.0 GB allocated | yes |
+| about 29.5 GB reserved | **more: 30.62 GB** |
+
+**What follows by the plan:** the trainer's text names `E4B_TRAIN_KEEP_LAYERS_GB=28` for a card of 32 GB beside the four settings, at both token budgets, and says what 26 saved. It stays off by default. Since the gradients are the same bytes, no whole training is needed to see whether it learns as much. The formula prices a layer with its padding, so more would fit than are kept.
+
+**What this doesn't show:** a whole training with it, today's settings without the other four, other models, cards with less memory, and rows longer than alpaca's.
 
 # The thirteenth box: the adapters padded by buckets in every call
 
