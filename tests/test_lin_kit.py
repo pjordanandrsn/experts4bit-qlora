@@ -242,7 +242,7 @@ def test_the_registered_environment_and_arms(lm):
 
 # Trainer variables newer than lane LIN. Its boxes ran before these existed, and its kit is pinned by their receipts, so the
 # kit neither sets nor refuses them. A new run of this kit on a later package needs an amendment that does.
-AFTER_LIN = {"SAVE_EVERY", "RESUME_FROM"}
+AFTER_LIN = {"SAVE_EVERY", "RESUME_FROM", "SORT_ROWS", "EVAL_TOKENS"}
 
 
 def test_every_variable_the_trainer_reads_is_set_by_the_arm_or_refused(lm):

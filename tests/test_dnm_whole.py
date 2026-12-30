@@ -25,6 +25,7 @@ LANE = red.red
 torch = pytest.importorskip("torch")
 small = pytest.importorskip("test_dnm_card")
 import dnm_whole_card as C  # noqa: E402
+from experts4bit_qlora.engines import pad_experts  # noqa: E402
 
 _cpu, checkpoint, card, rows = small._cpu, small.checkpoint, small.card, small.rows
 
@@ -51,6 +52,7 @@ def trained(card, checkpoint, rows, monkeypatch):
                 return rows[first:last]
             T.DEVICE, T.encode_alpaca = "cpu", encode
             change(T)
+            pad_experts.STATS.update(dict.fromkeys(pad_experts.STATS, 0))          # a run is a process of its own; here an earlier test's counts would be taken off
             said = C.run(name, card, T)
         doc = json.loads((card / f"loop-{name}.json").read_text(encoding="utf-8"))
         assert doc["e4b"]["of_the_kit"] is True and json.loads(json.dumps(said)) == doc
