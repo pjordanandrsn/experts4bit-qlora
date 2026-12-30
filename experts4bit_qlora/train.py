@@ -64,6 +64,9 @@ LR = float(os.environ.get("LR", "2e-4"))
 R, ALPHA = int(os.environ.get("R", "8")), int(os.environ.get("ALPHA", "16"))
 N_TRAIN = int(os.environ.get("N_TRAIN", "2000"))
 EVAL_EVERY = int(os.environ.get("EVAL_EVERY", "50"))
+# Places a forward of a held-out evaluation may have, padding included. 0 sends every row through the model alone, and with offloaded experts
+# that moves the whole model once a row. The number is the same up to rounding: every row still counts with the mean of its own tokens.
+EVAL_TOKENS = int(os.environ.get("EVAL_TOKENS", "0"))
 TRAIN_EXPERTS = os.environ.get("TRAIN_EXPERTS", "1") == "1"
 TRAIN_ATTENTION = os.environ.get("TRAIN_ATTENTION", "1") == "1"
 # Opt-in (default OFF): store the frozen attention projections in bnb NF4
@@ -292,14 +295,45 @@ def eval_loss(model, eval_data):
     model.eval()
     model.config.use_cache = False
     tot, n = 0.0, 0
-    for ex in eval_data:
-        ids = torch.tensor([ex["input_ids"]], device=DEVICE)
-        lbl = torch.tensor([ex["labels"]], device=DEVICE)
-        loss = model(input_ids=ids, labels=lbl).loss.item()
+    for loss in _eval_losses(model, eval_data):
         if loss == loss:  # skip nan (e.g. an all-masked example) defensively
             tot += loss
             n += 1
     return tot / max(n, 1)
+
+
+def _eval_losses(model, eval_data):
+    """Each row's own loss: one row per forward as it always was, or with ``EVAL_TOKENS`` rows of like length together. A model that adds its router's
+    balancing loss to a row's keeps the first way, because that part has no value of its own for a row."""
+    if EVAL_TOKENS <= 0 or getattr(model.config, "output_router_logits", False):
+        for ex in eval_data:
+            ids = torch.tensor([ex["input_ids"]], device=DEVICE)
+            lbl = torch.tensor([ex["labels"]], device=DEVICE)
+            yield model(input_ids=ids, labels=lbl).loss.item()
+        return
+    mask = _wants_pad_mask(model.config)
+    for ids, lbl, att in _token_budget_batches(eval_data, EVAL_TOKENS, 0, DEVICE, bucket=len(eval_data)):
+        losses = _losses_together(model, ids, lbl, {"attention_mask": att} if mask else {})
+        if losses is None:                                                        # a training must not end over a number, so these go one by one
+            torch.cuda.empty_cache()
+            losses = [model(input_ids=row[None, :n], labels=want[None, :n]).loss.item() for row, want, n in zip(ids, lbl, att.sum(1).tolist())]
+        yield from losses
+
+
+def _losses_together(model, ids, lbl, mask):
+    """Each row's own loss from one forward of all, or None where the card has no room for it. The logits are gone when this returns: a view of them that
+    lived on would hold them, over a gigabyte, through the next forward."""
+    from .engines.card_memory import is_out_of_memory
+    try:
+        losses = []
+        for row, want in zip(model(input_ids=ids, **mask).logits, lbl):
+            at = (want[1:] != -100).nonzero().squeeze(1)                          # the places whose next token is asked for
+            losses.append(torch.nn.functional.cross_entropy(row[at].float(), want[at + 1]).item())
+        return losses
+    except RuntimeError as e:
+        if not is_out_of_memory(e):
+            raise
+        return None
 
 
 def _print_env_help(which: str) -> None:
@@ -330,6 +364,7 @@ def _print_env_help(which: str) -> None:
         ("R / ALPHA", "8 / 16", "LoRA rank / alpha"),
         ("N_TRAIN", "2000", "training examples"),
         ("EVAL_EVERY", "50", "eval interval in steps"),
+        ("EVAL_TOKENS", "0", "tokens per forward of an evaluation, rows of like length together (0 = one row per forward)"),
         ("TRAIN_EXPERTS", "1", "train expert LoRA"),
         ("TRAIN_ATTENTION", "1", "train attention LoRA"),
         ("TRAIN_ROUTER", "0", "train the router"),
