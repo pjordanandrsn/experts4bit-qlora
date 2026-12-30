@@ -2,7 +2,7 @@
 
 **Six trainings each, Qwen3-30B-A3B on one RTX 5090, 4,000 rows of alpaca, about half of all positions padding: 302 s with today's settings, 139 s with all three switches.** The held-out loss ends 0.12 % lower (95 % interval: 0.25 % lower to 0.01 % higher), which is `AS GOOD`. The new setting holds 1.5 GB more memory at its peak.
 
-With the three switches on, sorting 256 rows by length at a time in place of 64 (`SORT_ROWS=256`) takes another 17 % off one pass, and it ends at a held-out loss that is no higher.
+With the three switches on, sorting 256 rows by length at a time in place of 64 (`SORT_ROWS=256`) takes another 17 % off one pass, and it ends at a held-out loss that is no higher. Measured together against today's settings the four take 56 % less time. One micro-batch of 8,192 places in place of two of 4,096 saves another 6 % and ends 0.8 % higher, so it isn't recommended.
 
 What each switch saves of a step:
 
@@ -23,6 +23,46 @@ On long micro-batches with little padding (about 3,800 positions, the fourth box
 | no padding mask | `E4B_TRAIN_PAD_MASK=0` | **`PAYS`** | 8 % |
 | both | | **`PAYS`** | 25 % |
 | chunks of 64 MiB | | nothing shown | |
+
+# The ninth box: all of it against today's settings, and one bigger micro-batch
+
+**Read on 2026-12-30.** [Amendment 8](DNM-AMENDMENT-8.md) was public before it ran. Kit: `223d2a7bf`. Five seeds, each with three settings, once through the same 4,000 rows. All fifteen runs count. The verdict for `one` against `today` is **`AS GOOD`**, higher but within the bar, and all three times **`PAY`**.
+
+| | `today` | `two` | `one` |
+|---|---:|---:|---:|
+| the three switches | no | yes | yes |
+| micro-batches a step, places in one | 2 of 4,096 | 2 of 4,096 | 1 of 8,192 |
+| `SORT_ROWS` | 64 | 256 | 512 |
+| time of all steps for 4,000 rows | 247 s | 108 s | 102 s |
+| held-out loss halfway, the mean of five seeds | 1.052 | 1.054 | 1.081 |
+| held-out loss at the end | 1.0405 | 1.0371 | 1.0456 |
+| memory live at the peak | 23.9 GB | 24.8 GB | 24.2 GB |
+| **memory that PyTorch held** | 25.9 GB | 29.4 GB | **31.3 GB** |
+| adapter calls of the training that went expert by expert | 12 % | 2 % | 30 % |
+
+| compared within a seed | held-out loss at the end | time |
+|---|---|---|
+| `one` against `today`, judged | 0.48 % higher (0.25 to 0.72 % higher) | **59 % less** |
+| `two` against `today` | 0.33 % lower (0.05 to 0.62 % lower) | **56 % less** |
+| `one` against `two` | **0.82 % higher** (0.71 to 0.93 % higher) | 6 % less |
+
+**`two` is the better choice.** The plan allows to name the settings of `one` as the fast ones, because they hold the bar against `today`. They aren't recommended all the same: against `two` they save 6 s of 108, end at a higher loss in every seed, and leave under 2 GB of a 32 GB card.
+
+The higher loss of `one` isn't explained here. It makes as many steps as `two` on as many rows. What differs is that a step takes one mean over all tokens in place of the mean of two micro-batches, and that 512 rows are sorted at a time.
+
+| expected | read |
+|---|---|
+| `one` needs 60 to 70 % less time than `today` | 59 % |
+| `one` needs 5 to 15 % less than `two` | yes, 6 % |
+| about a fifth of the adapter calls of `one` go expert by expert, and 2 % of those of `two` | more: 30 %, and 2 % |
+| `AS GOOD` | yes, and higher |
+| 26 GB live for `one`, 25 for `two` | less for `one`: 24.2, and 24.8 |
+| allocations tried again would cost `one` its gain | there were none |
+| a micro-batch of 8,192 places may make the card wait, as in one earlier trial | not seen |
+
+**The plan's reason was wrong.** It said that a micro-batch costs about 355 ms whatever is in it. That came from a fit without a term for short micro-batches, and [Amendment 10](DNM-AMENDMENT-10.md) corrects it: micro-batches below 2,048 tokens cost more, and with 256 rows sorted there are few of them. The measurement here doesn't depend on it.
+
+**What this doesn't show:** trainings that end while the loss still falls, other rows or another order of them, other models, longer rows and smaller cards. The seed is only where the adapters begin.
 
 # The eighth box: 256 rows sorted at a time in place of 64
 
