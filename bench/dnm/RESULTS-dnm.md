@@ -6,7 +6,7 @@ With the three switches on, sorting 256 rows by length at a time in place of 64 
 
 At the trainer's default token budget, 2,048, single steps take 20 % less time with the three switches and 27 % less if the adapters' products are also padded by buckets in every call (`NF4_QLORA_PAD_BUCKETS=1`). Five whole trainings each with all four took 191 s in place of 233, 18 % less, and ended at the same loss with the same memory. That host's processor was slow and seems to have held them back. A held-out evaluation with several rows in one forward (`EVAL_TOKENS=4096`) is 13 to 14 times as fast with the experts on the card and gives the same number.
 
-Whole decoder layers kept instead of recomputed (`E4B_TRAIN_KEEP_LAYERS_GB=28`, new in the trainer) take another 10 % off a step at 2,048 places and 7 % at 4,096, beside all four settings and with the same gradients, byte for byte. They hold 1.8 and 3.3 GB more.
+Whole decoder layers kept instead of recomputed (`E4B_TRAIN_KEEP_LAYERS_GB=28`, new in the trainer) take another 10 % off a step at 2,048 places and 7 % at 4,096, beside the three switches and buckets, with the same gradients, byte for byte. They hold 1.8 and 3.3 GB more.
 
 What each switch saves of a step:
 
