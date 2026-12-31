@@ -1,6 +1,6 @@
 # LGC: does one command choose well, say how long it takes, and finish?
 
-Work item: [loggetta#137](https://github.com/pjordanandrsn/loggetta/pull/137). It is registered when this file is on `registration/lgc3`, before any box of it runs.
+Work item: [loggetta#137](https://github.com/pjordanandrsn/loggetta/pull/137). It is registered when this file is on `registration/lgc4`, before any box of it runs.
 
 On cards that people own, does this command, with no other setting, finish with a usable adapter, in a way close to the best one we could
 set by hand, in about the time it said?
@@ -11,9 +11,41 @@ loggetta train Qwen/Qwen3-30B-A3B --dataset rows.jsonl
 
 It runs before the three packages are published, because it decides whether they are. It compares no other tool.
 
+## The fourth registration
+
+It tests one change, on one card. The third registration, `registration/lgc3` at `f5c0f31e2`, ran on 30 December 2026. Its results stand and are published
+as they are:
+
+| third registration | automatic run against the finalist | the other bars |
+|---|---|---|
+| RTX 3060, 12 GB, two hosts | 1.05 and 0.99: PASS | PASS |
+| RTX A4000, 16 GB, one host; the second was still running | 1.00: PASS | PASS |
+| **RTX 4090, 24 GB, two hosts** | **1.22 and 1.26: FAIL** | PASS |
+| RTX 5090, 32 GB, one host; the other's downloads were too slow to count | 1.02: PASS | PASS |
+
+On both 24 GB hosts the tool kept the experts in host memory, and the best way had them on the card. There was room: that way's tensors were
+estimated at 21.3 GiB, and the driver saw 22.9 of 23.5 GiB at most. The tool did not take it because it wanted a fifth of the estimate and 5
+percent of the card on top. Most of that estimate is frozen weights, which leave no gaps between blocks.
+
+What changed in Loggetta: on a card of more than 16 GB the experts go on the card when 1.25 GiB is left above the estimate, a **close fit**. If memory
+runs out there and fewer rows at a time do not help, the same command starts over by itself, from the first update, with the experts in host memory.
+Four things differ from the third plan, and nothing else:
+
+- Loggetta's wheel. The other two are the same, byte for byte.
+- **Only the RTX 4090 is run again.** The new Loggetta was asked for its plan on the hardware, rows and free memory that six earlier full runs had
+  recorded. On the 12, 16 and 32 GB hosts the plan is the same as before, to the byte: setup, rows at a time, loop, both memory
+  figures. Their readings stay those of the earlier wheel, and are published with its name. On both 24 GB hosts the plan is now the finalist's way.
+- **Two short runs on each host have to start over**, below, each with its own bar. The `attention` screen is not run on this card.
+- Run ids begin with `lgc4`.
+
+**What this makes easy, and what it does not.** The way that the tool now picks was the best one on the last two hosts, so the choice is likely to
+pass, and its pass says little by itself: that the tool picks what we knew to be best. The change was made after its failure was
+seen, and these are the hosts that show whether it holds. What can fail here is the memory bar, because the fit is close: if the automatic run runs
+out of memory, that bar has failed, also when the run then starts over and ends well. The time that it lost counts in the choice.
+
 ## The third registration
 
-It is the second one, `registration/lgc2` at `b686ed974`, with another Loggetta wheel. The second ran on 30 December 2026:
+It was the second one, `registration/lgc2` at `b686ed974`, with another Loggetta wheel. The second ran on 30 December 2026:
 
 | second registration | outcome |
 |---|---|
@@ -33,9 +65,9 @@ then ends as unchecked, with an exit code of its own. Five things differ from th
   was dropped when hosts with older drivers had become rare, before any full run of this plan.
 - **The extra box does not run again.** Its three bars read nothing that changed in Loggetta, and its results stand as read under the second plan.
   They were known when this was decided.
-- Run ids begin with `lgc3`.
+- Run ids began with `lgc3`.
 
-## The first two registrations
+## The first registration, and the second
 
 The first one, `registration/lgc` at `0333d37c8`, ran on 30 December 2026 and found a fault in its candidates. Where the experts are kept in host
 memory and the last update runs in one part, the run trained to its end and then gave its own adapter up: the check of the frozen weights read
@@ -127,14 +159,13 @@ adapters. Its part for a card first ran in the first registration, on two hosts,
 
 | run id | card | host |
 |---|---|---|
-| `lgc3-3060-1`, `-2` | RTX 3060, 12 GB | two; the second has no C compiler at first |
+| `lgc4-4090-1`, `-2` | RTX 4090, 24 GB | two; the second has no C compiler at first |
+| `lgc3-3060-1`, `-2` | RTX 3060, 12 GB | two: done, under the third plan |
+| `lgc3-a4000-1`, `-2` | RTX A4000, 16 GB | two: the first done, the second running, under the third plan |
+| `lgc3-5090-2` | RTX 5090, 32 GB | one: done, under the third plan |
 | `lgc2-3060-x-r1` | RTX 3060, 12 GB | the three extra runs below, and nothing else: done, under the second plan |
-| `lgc3-a4000-1`, `-2` | RTX A4000, 16 GB | two |
-| `lgc3-4090-1`, `-2` | RTX 4090, 24 GB | two |
-| `lgc3-5090-1`, `-2` | RTX 5090, 32 GB | two |
 
-The 12 GB boxes go first. If the automatic run finishes on neither, nothing more runs. Then one box of each other card, then their second
-hosts. On a second host every order is turned round: the screen's, and which full run goes first.
+The two boxes run at the same time. On the second host every order is turned round: the screen's, and which full run goes first.
 
 Each box, in this order (`lgc_run.sh`; every constant is in `lgc_plan.py`):
 
@@ -151,7 +182,7 @@ Each box, in this order (`lgc_run.sh`; every constant is in `lgc_plan.py`):
    |---|---|---|
    | `host` | stock 8, 4, 2, 1; layer by layer 4, 2, 1; experts in host memory | every card |
    | `card` | stock 8, 4; experts on the card | 24 and 32 GB |
-   | `attention` | stock 8, layer by layer 4; attention stored in 4 bits | every card, last, only with time |
+   | `attention` | stock 8, layer by layer 4; attention stored in 4 bits | every card but the 24 GB one, last, only with time |
 
 4. **The finalist** is the way with the lowest median second among the best three of the first two groups: by the second look, or by the first
    for a way that the screen did not get to again. If the planner refuses it, the next best one is asked for, and after those three the other
@@ -163,7 +194,7 @@ Each box, in this order (`lgc_run.sh`; every constant is in `lgc_plan.py`):
    there is. Before the download the box ends instead, from the first question to the card on. One limit is known: when a step is killed, only
    the process that the box started itself is seen not to go. One that this process started, and that no kill ends, goes unseen until the next
    step hangs on the card and reaches its own limit.
-6. **The adapter**: the loss of the 64 rows, then the tool calls, with at most an hour. If that does not do for all 100, both models have
+6. **The adapter**: the loss of the 64 rows; on the 24 GB card then the two runs that start over; then the tool calls, with at most an hour. If that does not do for all 100, both models have
    answered the same first ones, and the count is published. Before the first answer the last 8 tokens of each of the first five questions are
    read one by one and compared with the question read in one pass. If one of the 48 layers did not have all earlier tokens at some step, if the
    worst difference is a fifth of the largest value or more in the median of the five, or if the comparison itself ends with an error, no answer
@@ -173,6 +204,21 @@ Each box, in this order (`lgc_run.sh`; every constant is in `lgc_plan.py`):
 
 `attention` learns on differently stored weights, so it is timed apart and can never be the finalist. If the automatic run chose it, the
 choice bar has no answer.
+
+## The two runs that start over
+
+On each 24 GB host, the same command on the screen's rows, 20 updates, with half an hour at most for each. The plan is made on the free card and puts
+the experts there. Then something takes the room away:
+
+| run | what is done | it passes when |
+|---|---|---|
+| `crowded` | once the run has written down its plan, before its load ends, another program takes 8 GiB of the card in one piece and keeps it to the end | the command started over by itself, because memory ran out, with the experts in host memory; that start did every update once, and the adapter is saved |
+| `squeezed` | after update 8 the card's allocator grants the run only 80 percent of the most that its tensors have needed, and the program that it becomes gets no more either | the same, and the second start stayed inside what was granted |
+
+By the third registration's figures the model alone takes 18.7 GiB while it loads with the experts on the card, and a whole run with the experts in host
+memory takes 9.7. So with 15 GiB left, or 17, every way on the card runs out of memory, and the way back has room. `squeezed` starts over while the
+card is full of the run's own memory: it shows that the driver gets that back. Both shortages are forced, and no run is made to look as if it had met
+one by itself. A run that ends badly fails its bar. One that finishes without starting over, or whose shortage was not as registered, has no answer.
 
 ## The extra box
 
@@ -210,7 +256,7 @@ Learning rate, adapters and optimizer are the tool's defaults. Model: `Qwen/Qwen
 
 | package | version | commit | wheel, sha256 |
 |---|---|---|---|
-| loggetta | 0.8.0 | `b9fb83e69cb1e55a35e7f18efee861bd89e07b0c` | `3625f9ff62984199230adbc9275171eb83be5624822c2dc4e02edf75a1cb7695` |
+| loggetta | 0.8.0 | `b29a9d7ae8ba466e5ff2e21d356cc9f596e5a194` | `fcf2dd15573c7e3c12066869dc179a8e257f0f3c6af0af85496cfed41b2f0d01` |
 | experts4bit-qlora | 0.61.0 | `77eb658ae11a14771839624a4c53fa8be38f2182` | `8e53c07d7c42f1aeb1ab928829b5b322ada7f5b38822bda73ede05c209a14642` |
 | grouped-nf4-gemm | 0.54.0 | `4dd4f227dfc5bc9b40640e9f775ada5f00037fc6` | `493e55e0ee7f67bc6e30510f584b22a1213bf0dd20966bd03e7d3641db9d7f14` |
 
@@ -233,6 +279,10 @@ same code, file for file; only the text of their pages may still change.
 | `killed` PASS | "a run that was killed goes on from its last save" |
 | `cut` PASS | "when we forced it out of card memory, the run went on in a smaller way", with the way, and that a harder cut ended the run in the first registration |
 | `tight` PASS | "trained 20 updates with 26 GiB of host memory free", never "runs on a 32 GB machine" |
+| `crowded` PASS | "when another program took the card's memory, the run started over by itself with the experts in host memory", with the time it took |
+| `squeezed` PASS | the same, "when we forced it out of card memory in the middle of training" |
+| either FAIL | the way it ended, and the close fit does not go out as it is |
+| memory FAIL on a 24 GB host | that the close fit ran out of memory on a card with that much free, whether it started over or not; the choice for this card is then looked at again before anything is published |
 | box READ | every bar has an answer. A failed bar is an answer: it is published and not repeated |
 | box PART | the bars with an answer stand |
 | box refused, never started, or lost before the checkpoint was fetched | no reading, published as such. Another machine takes its place under the next run id, `-r1` to `-r3`, inside the budget |
@@ -266,7 +316,7 @@ another revision of the model. All but the last come before the model is fetched
 
 ## Limits
 
-Short tool-calling rows, one model, one seed, two hosts a card. **Rows are of 1,024 tokens: longer ones are not tested here.** The longest run
+Short tool-calling rows, one model, one seed, at most two hosts a card. The close fit is tested with this model alone, on cards without a screen. **Rows are of 1,024 tokens: longer ones are not tested here.** The longest run
 is a few hours, not a night. The hosts are servers without a screen. No quality claim beyond the held-out loss and the 100 calls.
 `tests/test_lgc_box.py` rehearses the whole box on a CPU with a tiny model, where memory, kernels and time are not real. A spending limit
 for all boxes, repeats included, is set before the first one. Another program that used the card before a run began as well, or during a screen, goes

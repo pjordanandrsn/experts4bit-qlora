@@ -64,7 +64,7 @@ def unseen():
 
 @pytest.fixture
 def box(tmp_path):
-    def go(run_id="lgc3-3060-1", hours=5.6, spent=None, env=None, **more):
+    def go(run_id="lgc4-3060-1", hours=5.6, spent=None, env=None, **more):
         w, tools = tmp_path / "tc1", tmp_path / "bin"
         w.mkdir()
         tools.mkdir()
@@ -91,7 +91,7 @@ def box(tmp_path):
 
 
 def names(said) -> list:
-    return [s.split(" within ")[0] for s in said if s.startswith(("screen", "timed", "score", "calls"))]
+    return [s.split(" within ")[0] for s in said if s.startswith(("screen", "timed", "score", "calls", "crowded", "squeezed"))]
 
 
 def within(said, name) -> int:
@@ -101,8 +101,19 @@ def within(said, name) -> int:
 @pytest.mark.parametrize("host,order", [
     (1, ["screen host", "timed automatic", "score automatic", "timed finalist", "calls automatic", "screen attention"]),
     (2, ["screen host", "timed finalist", "timed automatic", "score automatic", "calls automatic", "screen attention"])])
+def test_a_24_gb_box_screens_both_places_and_starts_over_before_the_tool_calls(box, host, order):
+    fast = {"screen host": 700, "screen card": 200, "timed automatic": 700, "timed finalist": 700, "calls automatic": 1500, "crowded": 300, "squeezed": 10 ** 6}
+    rc, said, summary, spare = box(f"lgc4-4090-{host}", hours=3, spent=fast, NO_COMPILER="1" if host == 2 else "", FULL_RUN="900")
+    order = ["screen host", "screen card", *order[1:-1]]
+    assert rc == 0 and names(said) == order[:-1] + ["crowded", "squeezed"] + order[-1:], (said, summary)
+    assert within(said, "crowded") == within(said, "squeezed") == 1800 and "not started" not in summary and spare > 0
+
+
+@pytest.mark.parametrize("host,order", [
+    (1, ["screen host", "timed automatic", "score automatic", "timed finalist", "calls automatic", "screen attention"]),
+    (2, ["screen host", "timed finalist", "timed automatic", "score automatic", "calls automatic", "screen attention"])])
 def test_a_usual_12_gb_box_does_everything_in_its_hosts_order_with_time_left(box, host, order):
-    rc, said, summary, spare = box(f"lgc3-3060-{host}", NO_COMPILER="1" if host == 2 else "")
+    rc, said, summary, spare = box(f"lgc4-3060-{host}", NO_COMPILER="1" if host == 2 else "")
     assert rc == 0 and names(said) == order and said.index("rows") < said.index("fetch"), summary
     assert spare > 1800 and "not started" not in summary, spare
 
@@ -126,7 +137,7 @@ def test_a_foreign_setting_is_refused(box, name):
 
 
 @pytest.mark.parametrize("version,ends", (("580.95.05", 0), ("620.85.02", 0), ("[N/A]", 18)))
-@pytest.mark.parametrize("run_id", ("lgc3-3060-1", "lgc3-3060-x"))
+@pytest.mark.parametrize("run_id", ("lgc4-3060-1", "lgc4-3060-x"))
 def test_any_driver_is_taken_that_says_which_it_is(box, run_id, version, ends):
     rc, said, summary, _ = box(run_id, DRIVER=version)
     assert rc == ends and bool(said) == (ends == 0) and ("REFUSED: the driver's version cannot be read: '[N/A]'" in summary) == (ends == 18), summary
@@ -205,10 +216,10 @@ def test_an_install_a_card_or_a_host_that_is_refused_ends_the_box_before_anythin
 
 
 @pytest.mark.parametrize("run_id,stuck,before", [
-    ("lgc3-3060-1", "screen host", ["screen host"]), ("lgc3-3060-1", "score automatic", ["screen host", "timed automatic", "score automatic"]),
-    ("lgc3-3060-1", "timed automatic", ["screen host", "timed automatic"]),
-    ("lgc3-3060-1", "timed finalist", ["screen host", "timed automatic", "score automatic", "timed finalist"]),
-    ("lgc3-3060-2", "timed finalist", ["screen host", "timed finalist"]), ("lgc3-3060-x", "killed", ["killed"]), ("lgc3-3060-x", "cut", ["killed", "score killed", "cut"])])
+    ("lgc4-3060-1", "screen host", ["screen host"]), ("lgc4-3060-1", "score automatic", ["screen host", "timed automatic", "score automatic"]),
+    ("lgc4-3060-1", "timed automatic", ["screen host", "timed automatic"]),
+    ("lgc4-3060-1", "timed finalist", ["screen host", "timed automatic", "score automatic", "timed finalist"]),
+    ("lgc4-3060-2", "timed finalist", ["screen host", "timed finalist"]), ("lgc4-3060-x", "killed", ["killed"]), ("lgc4-3060-x", "cut", ["killed", "score killed", "cut"])])
 def test_after_a_run_that_could_not_be_ended_nothing_more_starts_on_the_card_and_the_verdict_comes(box, run_id, stuck, before):
     rc, said, summary, _ = box(run_id, STUCK=stuck)
     assert [s for s in (s.split(" within ")[0] for s in said[said.index("fetch") + 1:]) if s not in ("finalist",)] == before, said
@@ -220,14 +231,14 @@ def test_after_a_run_that_could_not_be_ended_nothing_more_starts_on_the_card_and
     (1, "first", [], ["first"]), (1, "pins", ["pins"], ["first"]), (1, "optimizer", ["pins", "optimizer"], ["first"])])
 def test_a_step_that_may_still_hold_the_card_ends_the_box_before_anything_more_is_installed_or_fetched(box, tmp_path, host, stuck, said, installs):
     """Each step before the download by itself; the driver had answered before it hung."""
-    rc, did, summary, _ = box(f"lgc3-3060-{host}", STUCK=stuck, NO_COMPILER="1" if host == 2 else "", PINS_RC="124" if stuck == "pins" else "0")
+    rc, did, summary, _ = box(f"lgc4-3060-{host}", STUCK=stuck, NO_COMPILER="1" if host == 2 else "", PINS_RC="124" if stuck == "pins" else "0")
     done = tmp_path / "said.installs"
     assert rc == 18 and did == said and (done.read_text().split() if done.exists() else []) == installs, summary
     assert "REFUSED: the card may still be held" in summary and "a step before it could not be ended" in summary, summary
 
 
 def test_the_refusal_without_a_compiler_is_a_reading_and_the_box_goes_on(box, tmp_path):
-    rc, said, summary, _ = box("lgc3-3060-2", NO_COMPILER="1")
+    rc, said, summary, _ = box("lgc4-3060-2", NO_COMPILER="1")
     assert rc == 0 and "first-refused: code 4" in summary and (tmp_path / "said.installs").read_text().split() == ["first-refused", "compiler", "first"], summary
 
 
@@ -289,13 +300,13 @@ def test_the_second_run_of_the_first_host_starts_only_when_it_fits(box):
 
 
 def test_on_the_second_host_the_finalist_leaves_the_automatic_run_its_time(box):
-    rc, said, summary, _ = box("lgc3-3060-2", spent={"screen host": 9500})
+    rc, said, summary, _ = box("lgc4-3060-2", spent={"screen host": 9500})
     assert names(said)[:3] == ["screen host", "timed automatic", "score automatic"] and "finalist not started" in summary, summary
 
 
 @pytest.mark.parametrize("overhead", (1, 3, 30, 100))
 def test_a_finalist_that_takes_too_long_is_stopped_in_time_for_the_automatic_run(box, overhead):
-    rc, said, summary, _ = box("lgc3-3060-2", spent={"timed finalist": 10 ** 6}, OVERHEAD_S=str(overhead))
+    rc, said, summary, _ = box("lgc4-3060-2", spent={"timed finalist": 10 ** 6}, OVERHEAD_S=str(overhead))
     assert "timed automatic" in names(said), summary
     assert within(said, "timed automatic") >= NEEDS and "score automatic" in names(said), said
 
@@ -306,7 +317,7 @@ def test_the_automatic_run_leaves_its_own_score_time(box):
 
 
 def test_without_a_finalist_the_automatic_run_still_goes(box):
-    rc, said, summary, _ = box("lgc3-3060-2", NO_FINALIST="1")
+    rc, said, summary, _ = box("lgc4-3060-2", NO_FINALIST="1")
     assert "timed automatic" in names(said) and "timed finalist" not in names(said) and "no finalist" in summary
 
 

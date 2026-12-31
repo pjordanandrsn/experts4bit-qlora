@@ -10,8 +10,8 @@ ARCHITECTURE, MODEL_TYPE, LAYERS = "Qwen3MoeForCausalLM", "qwen3_moe", 48   # as
 DEVICE = "cuda"                                                       # "cpu" only in the rehearsal (tests/test_lgc_box.py)
 #: the release candidates: distribution, version, the public commit its wheel is built from, the wheel's file name and sha256
 CANDIDATES = {
-    "loggetta": {"version": "0.8.0", "commit": "b9fb83e69cb1e55a35e7f18efee861bd89e07b0c",
-        "wheel": "loggetta-0.8.0-py3-none-any.whl", "sha256": "3625f9ff62984199230adbc9275171eb83be5624822c2dc4e02edf75a1cb7695"},
+    "loggetta": {"version": "0.8.0", "commit": "b29a9d7ae8ba466e5ff2e21d356cc9f596e5a194",
+        "wheel": "loggetta-0.8.0-py3-none-any.whl", "sha256": "fcf2dd15573c7e3c12066869dc179a8e257f0f3c6af0af85496cfed41b2f0d01"},
     "experts4bit-qlora": {"version": "0.61.0", "commit": "77eb658ae11a14771839624a4c53fa8be38f2182",
         "wheel": "experts4bit_qlora-0.61.0-py3-none-any.whl", "sha256": "8e53c07d7c42f1aeb1ab928829b5b322ada7f5b38822bda73ede05c209a14642"},
     "grouped-nf4-gemm": {"version": "0.54.0", "commit": "4dd4f227dfc5bc9b40640e9f775ada5f00037fc6",
@@ -29,7 +29,7 @@ RECIPE = {"blocks": 844, "seq_len": 1024, "passes": 1, "examples_used": 1750, "l
           "loss_mask_sha256": "6f8822e95316c3c06eeb745a5f3134c68ad3c1b255289f09b54fa96af64809e5",
           "position_sha256": "77778ced3daf11bb28963e446b2be1ee386bc86aa6fb170bf5121b39a64efd68"}
 UPDATES, LAST_UPDATE_ROWS = 106, 4
-#: the same for the extra box's three runs, which train the screen's rows
+#: the same for the extra runs, which train the screen's rows
 SHORT = {"blocks": 153, "seq_len": 1024, "passes": 1, "examples_used": 300, "loss_tokens": 16007,
          "token_stream_sha256": "bff8ca34e26e0051ca68806c07bd7295088f5a3c954b3cf0b38107239a2da8de",
          "loss_mask_sha256": "c7c45384dbdd679ccde78bef88a35c9c101f0f29fc04b6b531586ef9f793f216",
@@ -50,9 +50,9 @@ SHARED_MIB, SHARED_LOOKS = 100, 10
 #: run id's card: nvidia-smi's name, GiB of memory at least and at most, and the groups its screen times
 CARDS = {"3060": ("NVIDIA GeForce RTX 3060", 11.0, 12.1, ("host", "attention")),
          "a4000": ("NVIDIA RTX A4000", 15.0, 16.1, ("host", "attention")),
-         "4090": ("NVIDIA GeForce RTX 4090", 23.0, 24.1, ("host", "card", "attention")),
+         "4090": ("NVIDIA GeForce RTX 4090", 23.0, 24.1, ("host", "card")),
          "5090": ("NVIDIA GeForce RTX 5090", 31.0, 32.1, ("host", "card", "attention"))}
-RUN_ID = re.compile(r"lgc3-(?:(3060|a4000|4090|5090)-([12])|(3060)-(x))(?:-r[1-3])?")
+RUN_ID = re.compile(r"lgc4-(?:(3060|a4000|4090|5090)-([12])|(3060)-(x))(?:-r[1-3])?")
 MIN_DISK_GB, MIN_RAM_GIB, MIN_LINK_GBPS, MAX_USED_MIB = 120, 40, 5.0, 600
 
 
@@ -187,6 +187,22 @@ FREE_GIB, FREE_WITHIN = 26.0, 0.5
 CUT_AFTER, CUT_SHARE = 8, 1.0
 #: killed: the update whose line in the output ends it, and the saves there must be by then
 KILL_AT, SAVES_BY_THEN = 5, 2
+
+# ---- the two runs that have to start over, on each host of a card whose choice may be a close fit ---------------------------------
+OVER, OVER_ON = ("crowded", "squeezed"), ("NVIDIA GeForce RTX 4090",)
+#: crowded: GiB of the card that a helper takes once the run has written down its plan, before the load ends. The model alone needs 18.7 with the
+#: experts on the card, and the whole run 9.7 without them
+TAKEN_GIB = 8
+#: squeezed: after update ``CUT_AFTER`` the card gives the run only this share of the most that its tensors have needed, less than the model and its
+#: optimizer hold with the experts on the card; and the run that starts over gets no more
+SQUEEZED_SHARE = 0.8
+
+
+def start_over(run_id: str) -> str:
+    """The names of those runs on this box."""
+    card, host = box(run_id)
+    return " ".join(OVER) if host != "x" and card[0] in OVER_ON else ""
+
 
 # ---- how a run ended ----------------------------------------------------------------------------------------------------------
 #: the code of a run that was seen running after its time limit; it does not say who ended it

@@ -431,6 +431,40 @@ def killed(run) -> dict:
     return passed(not faults, faults=faults, saves=run["saves"], killed_after=before["said_update"], went_on_after=again.get("at_updates"))
 
 
+def started_over(run) -> dict:
+    """The experts lost their room on the card, and the same command trained every update from the first one on with the experts in host memory. A
+    run that ended badly fails, whatever became of the shortage. One that finished without starting over never met it."""
+    r, name, cut_to = run["receipt"] or {}, run["name"], (run.get("paths") or {}).get("cut") or {}
+    if name == "crowded":
+        if not run["helper"]["alive"] or run["helper"]["took"] != int(P.TAKEN_GIB * 2**30):
+            return bar("UNRESOLVED", f"the helper did not hold {P.TAKEN_GIB} GiB of the card to the end", helper=run["helper"])
+    elif cut_to.get("after_optimizer_steps") != P.CUT_AFTER or cut_to["granted_bytes"] != int(P.SQUEEZED_SHARE * cut_to["needed_bytes"]):
+        return bar("UNRESOLVED", f"the card was not cut to {P.SQUEEZED_SHARE} after update {P.CUT_AFTER}", cut=cut_to)
+    faults, note = short_faults(run), ((r.get("plan") or {}).get("provenance") or {}).get("started_over")
+    if not faults and not note:
+        return bar("UNRESOLVED", f"it finished with the experts in {r['setup']['expert_residency']} memory and never had to start over")
+    if not faults:
+        if r["setup"]["expert_residency"] != "host" or not P.OUT_OF_MEMORY.search(note["why"]):
+            faults.append(f"it started over with the experts in {r['setup']['expert_residency']} memory, because: {note['why']}")
+        if steps_taken(run) != P.SHORT_UPDATES:
+            faults.append(f"the second start took {steps_taken(run)} optimizer steps, not {P.SHORT_UPDATES}")
+        if name == "squeezed" and (not cut_to.get("again") or P.DEVICE == "cuda" and not 0 < r["measured"]["device_reserved_peak_bytes"] <= cut_to["granted_bytes"]):
+            faults.append("the second start did not stay inside what was granted")
+    return passed(not faults, faults=faults, started_over=note, **({"cut": cut_to} if name == "squeezed" else {"helper": run["helper"]}), seconds=run["seconds"],
+                  way=way_of(run) if P.finished(run) else None)
+
+
+def over(w: Path, names) -> dict:
+    """The bars of the runs that have to start over. One that could not be set up, or was not started, has no answer."""
+    bars = {}
+    for name in names:
+        run = read(w / "runs" / name / "run.json")
+        need(run is None or run["name"] == name and run["options"] == [] and run["rc"] is not None, f"{name}: another command")
+        need(not P.finished(run) or run["receipt"]["model"]["model"] == P.MODEL, f"{name}: another model")
+        bars[name] = bar("UNRESOLVED", "not started" if run is None else f"the run {ended(run)}") if run is None or run["rc"] == P.LATE else started_over(run)
+    return bars
+
+
 def extra(w: Path, looks_wrong: list) -> dict:
     """The three extra runs, each with its own bar. A run that could not be set up has no answer."""
     runs, bars = {n: read(w / "runs" / n / "run.json") for n in P.EXTRA}, {}
@@ -478,7 +512,8 @@ def reduce(w: Path) -> dict:
             check_screen(g, s, host)
         check_loss_rule(screens, auto, final)
         seen, what = {g: ways_seen(s) for g, s in screens.items()}, f"screen {P.APART}"
-        left_nothing(w, what, looks_wrong)
+        if P.APART in groups:
+            left_nothing(w, what, looks_wrong)
         apart = beside(looks_wrong, what, lambda: read(w / "screens" / f"{P.APART}.json"))
         if apart and (ways := beside(looks_wrong, what, lambda: ways_seen(apart))):
             seen[P.APART] = ways
@@ -495,6 +530,7 @@ def reduce(w: Path) -> dict:
         if P.nothing_trained(screens, auto, final, bool(ran_out(auto) or ran_out(final))):
             why = f"{P.NOTHING_TRAINED}: no word about the choice; the automatic run {ended(auto)}"
             bars = {n: bar("UNRESOLVED", why) for n in bars}
+        bars.update(over(w, P.start_over(run_id).split()))
         whole = all(b["verdict"] != "UNRESOLVED" for b in bars.values())
         return {"schema": P.SCHEMA, "run_id": run_id, "verdict": "READ" if whole else "PART", "bars": bars, "first_use": cells,
                 "tool_calls": beside(looks_wrong, "the tool calls", lambda: calls(read(w / "scores" / "automatic-calls.json"), left_nothing(w, "the tool calls", looks_wrong))),

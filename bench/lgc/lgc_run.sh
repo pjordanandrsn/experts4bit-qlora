@@ -1,6 +1,6 @@
 #!/bin/bash
 # LGC, BOX side (LGC-PREREG.md): the reader's install, pins, rows, the checkpoint, the screen of hand-set ways, the automatic run and the finalist
-# in full, the adapter's scores, the verdict; or, on the extra box, its three runs. It is bench/tc1/tc1_drive.sh's TC1_RUNNER and keeps that driver's contract (the nonce handshake,
+# in full, the adapter's scores, the verdict, with two short runs before it that have to start over; or, on the extra box, its three runs. It is bench/tc1/tc1_drive.sh's TC1_RUNNER and keeps that driver's contract (the nonce handshake,
 # summary.txt, TC1_EXIT_CODE.<nonce>, TC1_SUCCESS.<nonce>, TP_DONE.<nonce>).
 # Exit codes, all ones that driver passes on: 0 every bar has an answer, a failed one included; 9 a foreign setting, a staged file or the install;
 # 12 another card; 13 disk; 15 the fetch, the rows or their tokens; 18 the host: its memory, its link, no count of the processes it ended, or a card already in use; 29 a bar without an answer
@@ -23,7 +23,7 @@ BAD=$(env | cut -d= -f1 | grep -E '^(E4B_|GNF4_|NF4_|TRAIN_|OFFLOAD_|LOGGETTA_|P
 export HF_HUB_DISABLE_XET=1 TOKENIZERS_PARALLELISM=false PYTHONUNBUFFERED=1
 floor(){ python3 -c "import lgc_plan as P; print(P.$1)"; }
 [ "$(df -BG --output=avail "$ROOT" | tail -1 | tr -dc 0-9)" -ge "$(floor MIN_DISK_GB)" ] || stop 13 "less than $(floor MIN_DISK_GB) GB free"
-HOST=$(floor "box('$TC1_RUN_ID')[1]") && GROUPS_OF_CARD=$(floor "box('$TC1_RUN_ID')[0][3]" | tr -dc 'a-z ') || stop 9 "$TC1_RUN_ID is not one of this lane's run ids"
+HOST=$(floor "box('$TC1_RUN_ID')[1]") && GROUPS_OF_CARD=$(floor "box('$TC1_RUN_ID')[0][3]" | tr -dc 'a-z ') && OVER=$(floor "start_over('$TC1_RUN_ID')") || stop 9 "$TC1_RUN_ID is not one of this lane's run ids"
 # Every step with a limit is held to it by lgc_within.py: its code is then 124, and one that no kill ends is left behind and named.
 within(){ python3 lgc_within.py "$@"; }
 # A step that could not be ended may still hold the card: what it left is evidence, and nothing more is started on it. Before the first download the box ends.
@@ -80,9 +80,10 @@ calls(){ stuck "the tool calls" && return
   local most; most=$(spare); [ "$most" -ge "$LEAST" ] || { log "no tool calls: $(left)s left"; return; }
   [ "$most" -le "${LGC_CALLS_S:-3600}" ] || most=${LGC_CALLS_S:-3600}
   box "$most" calls automatic --seconds "$((most * 9 / 10))" > logs/calls.log 2>&1; log "tool calls: code $?, $(left)s left"; }
-extra(){ stuck "$1" && return
-  [ "$(spare)" -ge "$LEAST" ] || { log "$1 not started: $(left)s left"; return; }
-  "$PY" lgc_extra.py "$1" --run-id "$TC1_RUN_ID" --seconds "$(spare)" --out "$W" --work "$WORK" > "logs/$1.log" 2>&1; log "$1: $(tail -1 "logs/$1.log" | cut -c1-200), $(left)s left"; }
+extra(){ stuck "$1" && return                                          # its second argument: seconds it may take at most
+  local most; most=$(spare); [ "$most" -ge "$LEAST" ] || { log "$1 not started: $(left)s left"; return; }
+  [ "$most" -le "${2:-$most}" ] || most=$2
+  "$PY" lgc_extra.py "$1" --run-id "$TC1_RUN_ID" --seconds "$most" --out "$W" --work "$WORK" > "logs/$1.log" 2>&1; log "$1: $(tail -1 "logs/$1.log" | cut -c1-200), $(left)s left"; }
 if [ "$HOST" = x ]; then extra killed; score killed; extra cut; extra tight
 else
   for g in $GROUPS_OF_CARD; do [ "$g" = attention ] || screen "$g"; done
@@ -90,7 +91,9 @@ else
   n=$(box 60 needs); [ "${n:-0}" -gt 0 ] || log "no time for a full run from the screen: one starts when $NEEDS s are left for it"
   [ "${n:-0}" -le "$NEEDS" ] || NEEDS=$n
   if [ "$HOST" = 1 ]; then full automatic "$SCORE"; score automatic; full finalist 0; else full finalist $((NEEDS + SCORE + ENDING)); full automatic "$SCORE"; score automatic; fi
-  calls; screen attention                                             # read by no bar: last, and only with time
+  for x in $OVER; do extra "$x" 1800; done
+  calls                                                               # read by no bar: last, and only with time
+  case " $GROUPS_OF_CARD " in *" attention "*) screen attention;; esac
 fi
 python3 lgc_reduce.py "$W" > verdict.json 2> logs/reduce.log || stop 29 "the reducer failed"
 verdict=$(python3 -c "import json; d = json.load(open('verdict.json')); print(d['verdict'], d.get('why', ''), *(n + '=' + b['verdict'] for n, b in d.get('bars', {}).items()), *(f'looks_wrong={len(d[k])}' for k in ('looks_wrong',) if k in d))")

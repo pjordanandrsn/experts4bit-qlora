@@ -74,7 +74,7 @@ def evidence(host=1):
     final_options = P.options({"micro_batch": 2, "loop": "layer_major", "group": "host"})
     a, f = (1000.0, 7000.0) if host == 1 else (7000.0, 1000.0)
     calls = {k: [{"id": f"api:{i}", "ok": i < n, "text": ""} for i in range(100)] for k, n in (("adapter", 60), ("base", 40))}
-    e = {"pins.json": {"run_id": f"lgc3-3060-{host}", "host": host, "card": ["NVIDIA GeForce RTX 3060", "580.95.05", "12288", "10", "4", "16"], "card_bytes": int(11.6 * GiB),
+    e = {"pins.json": {"run_id": f"lgc4-3060-{host}", "host": host, "card": ["NVIDIA GeForce RTX 3060", "580.95.05", "12288", "10", "4", "16"], "card_bytes": int(11.6 * GiB),
                        "cards": 1, "link": {"link_h2d_gbps": 12.0}, "ram_gib": 60.0, "versions": {**{n: c["version"] for n, c in CANDIDATES.items()}, **P.PACKAGES},
                        "unlike": {c["wheel"]: [] for c in CANDIDATES.values()}, "wheels": {c["wheel"]: c["sha256"] for c in CANDIDATES.values()}, "cannot_plan": "", "rotary_off": ""},
          "fetched.json": {"model": P.MODEL, "revision": P.REVISION, "missing": []},
@@ -851,7 +851,7 @@ def test_the_best_way_timed_runs_in_full_also_after_a_crash(monkeypatch, tmp_pat
     change(s)
     B.write(tmp_path / "screens" / "host.json", s)
     monkeypatch.setattr(B, "planned", lambda args, rows, options, name: ({"selected": {"setup": SETUP}}, options))
-    code = B.finalist(argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path, work=tmp_path))
+    code = B.finalist(argparse.Namespace(run_id="lgc4-3060-1", out=tmp_path, work=tmp_path))
     if says == 29:
         assert code == 29 and not (tmp_path / "finalist.json").exists()
         assert B.read(tmp_path / "no_finalist.json") == {"why": "no way of the screen ran to its end", "refused": []}
@@ -880,7 +880,7 @@ def test_a_finalist_without_its_plan_says_why_in_the_planners_words(monkeypatch,
     B.write(tmp_path / "plans" / "finalist-1.json", {"status": "feasible", "selected": {"setup": SETUP}})      # of another try: no answer to this one
     (tmp_path / "logs").mkdir()
     monkeypatch.setattr(B.subprocess, "run", planner)
-    assert B.finalist(argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)) == 29 and not (tmp_path / "finalist.json").exists()
+    assert B.finalist(argparse.Namespace(run_id="lgc4-3060-1", out=tmp_path, work=tmp_path)) == 29 and not (tmp_path / "finalist.json").exists()
     none = B.read(tmp_path / "no_finalist.json")
     assert [(r["micro_batch"], r["loop"], r["median_step_seconds"]) for r in none["refused"]] == list(TIMED) and all(r["why"].startswith(says) for r in none["refused"]), none
     assert none["why"].startswith(f"the planner took none of the 5 ways that were timed; the best one: {says}"), none
@@ -903,7 +903,7 @@ def test_the_next_best_way_that_plans_is_the_finalist_and_the_better_ones_are_wr
 
     B.write(tmp_path / "screens" / "host.json", screen(1))
     monkeypatch.setattr(B, "planned", planned)
-    args = argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)
+    args = argparse.Namespace(run_id="lgc4-3060-1", out=tmp_path, work=tmp_path)
     B.needs(args)
     assert B.finalist(args) == 0 and not (tmp_path / "no_finalist.json").exists()
     doc = B.read(tmp_path / "finalist.json")
@@ -967,7 +967,7 @@ def test_the_install_the_card_and_the_host_are_checked_before_the_model_is_fetch
         (tmp_path / "wheels" / "x-1.whl").write_bytes(b"")
         monkeypatch.setattr(P, "CANDIDATES", {"x": {"wheel": "x-1.whl", "sha256": hashlib.sha256(b"").hexdigest()}})
         monkeypatch.setattr(B, "unlike_wheel", lambda wheel: change["unlike"])
-    assert B.pins(argparse.Namespace(run_id="lgc3-3060-1", out=tmp_path)) == code and says in capsys.readouterr().out
+    assert B.pins(argparse.Namespace(run_id="lgc4-3060-1", out=tmp_path)) == code and says in capsys.readouterr().out
     doc = json.loads((tmp_path / "pins.json").read_text())
     assert doc["cannot_plan"] == change.get("cannot_plan", "") and bool(doc["rotary_off"]) == ("rotary" in change) and asked == [family]
 
@@ -1219,7 +1219,7 @@ def test_the_screen_loads_by_the_loss_rule_of_the_full_runs(monkeypatch, tmp_pat
     plan = {"selected": {"setup": SETUP}, "workload": {"seq_len": 1024, "optimizer": "adamw", "data": {}, "seed": 0, **({"loss_in_chunks": True} if in_chunks else {})}}
     monkeypatch.setattr(B, "planned", lambda *a: (plan, []))
     B.write(tmp_path / "x.json", {})
-    assert B.screen(argparse.Namespace(name="host", run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)) == 0
+    assert B.screen(argparse.Namespace(name="host", run_id="lgc4-3060-1", out=tmp_path, work=tmp_path)) == 0
     doc = B.read(tmp_path / "screens" / "host.json")
     assert loads == [[in_chunks]] and set(map(repr, works)) == {repr((in_chunks, []))}, (loads, works)
     assert doc["loss_in_chunks"] is in_chunks
@@ -1227,7 +1227,7 @@ def test_the_screen_loads_by_the_loss_rule_of_the_full_runs(monkeypatch, tmp_pat
         for r in doc[look]:
             assert r["loss"] == ("chunked" if r["loop"] == "layer_major" else "stock") and r["paths"]["rotary"]["calls"] == 48 * updates, r
     lost.append(1)
-    assert B.screen(argparse.Namespace(name="host", run_id="lgc3-3060-1", out=tmp_path, work=tmp_path)) == 0
+    assert B.screen(argparse.Namespace(name="host", run_id="lgc4-3060-1", out=tmp_path, work=tmp_path)) == 0
     lost = B.read(tmp_path / "screens" / "host.json")["first"][0]
     assert lost["status"] == "TIMED" and lost["loss"] is None and "nothing shows how it took its losses" in P.off_path(kept(3), lost["loss"], in_chunks, 3)
 
@@ -1390,7 +1390,7 @@ def test_the_newest_drivers_and_unreadable_ones_are_refused(version, refused):
     assert bool(P.driver_refused(version)) == refused
 
 
-@pytest.mark.parametrize("run_id,ok", (("lgc3-3060-1", True), ("lgc3-5090-2-r1", True), ("lgc3-3060-x", True), ("lgc3-3060-x-r1", True), ("lgc3-3060-1-r3", True), ("lgc3-3060-1-r4", False), ("lgc3-4090-x", False), ("lgc3-3060-3", False), ("lgc-3090-1", False), ("xlgc-3060-1", False)))
+@pytest.mark.parametrize("run_id,ok", (("lgc4-3060-1", True), ("lgc4-5090-2-r1", True), ("lgc4-3060-x", True), ("lgc4-3060-x-r1", True), ("lgc4-3060-1-r3", True), ("lgc4-3060-1-r4", False), ("lgc4-4090-x", False), ("lgc4-3060-3", False), ("lgc-3090-1", False), ("xlgc-3060-1", False)))
 def test_run_ids(run_id, ok):
     if ok:
         assert str(P.box(run_id)[1]) == run_id.split("-")[2] and P.box(run_id)[0] is P.CARDS[run_id.split("-")[1]]
@@ -1411,7 +1411,7 @@ def test_the_rows_file_is_the_earlier_tests_items_in_order():
 def extra_evidence():
     """The extra box: the three short runs of the screen's rows."""
     e = {k: v for k, v in evidence().items() if not k.startswith(("screens", "finalist", "runs", "scores"))}
-    e["pins.json"].update(run_id="lgc3-3060-x", host="x")
+    e["pins.json"].update(run_id="lgc4-3060-x", host="x")
     n, at = P.SHORT_UPDATES, P.CUT_AFTER + 1
     r = receipt(4, "layer_major")
     r["data"].update(P.SHORT)
@@ -1516,6 +1516,106 @@ def test_a_cut_run_may_need_two_smaller_ways_one_after_the_other(reduce, path, v
 def test_evidence_of_other_extra_runs_is_void(reduce, path, value, why):
     v = reduce(at(extra_evidence(), path, value))
     assert v["verdict"] == "VOID" and why in v["why"], v
+
+
+def evidence_24(host=1):
+    """A box of the 24 GB card: the same, with the screen of the experts on the card, and the two runs that start over."""
+    e = {**evidence(host)}
+    e["pins.json"].update(run_id=f"lgc4-4090-{host}", card=["NVIDIA GeForce RTX 4090", "580.95.05", "24564", "10", "4", "16"], card_bytes=int(23.5 * GiB))
+    on_card = {(8, "stock"): timed(8, "stock", 0, status="DOES_NOT_FIT"), (4, "stock"): timed(4, "stock", 45)}
+    e["screens/card.json"] = {**screen(host), "group": "card", "setup": {**SETUP, "expert_residency": "device"}, "second": [timed(4, "stock", 45, 6)],
+                              "first": [on_card[w["micro_batch"], w["loop"]] for w in P.ways("card", host)]}
+    n, r = P.SHORT_UPDATES, receipt(8, "stock")
+    r["data"].update(P.SHORT)
+    r["workload"].update(steps=n, rows=P.SHORT["blocks"])
+    r["correctness"]["losses"] = [1.0] * n
+    r["measured"]["device_reserved_peak_bytes"] = 9 * GiB
+    r["plan"]["provenance"] = {"started_over": {"run_id": "r1", "setup": "experts on device", "way": "2 parts", "why": "CUDA out of memory. Tried to allocate 96.00 MiB"}}
+    for name in P.OVER:
+        e[f"runs/{name}/run.json"] = {**run(name, 9000.0, 300.0, [], r), "paths": {"optimizer_step": {"steps": n}}}
+    e["runs/crowded/run.json"]["helper"] = {"took": P.TAKEN_GIB * GiB, "alive": True}
+    e["runs/squeezed/run.json"]["paths"]["cut"] = {"after_optimizer_steps": P.CUT_AFTER, "needed_bytes": 21 * GiB, "granted_bytes": int(P.SQUEEZED_SHARE * 21 * GiB), "again": True}
+    return json.loads(json.dumps(e))
+
+
+CROWDED, SQUEEZED = (f"runs/{n}/run.json" for n in P.OVER)
+NOTE = ("receipt", "plan", "provenance", "started_over")
+
+
+@pytest.mark.parametrize("host", (1, 2))
+def test_a_box_of_the_24_gb_card_reads_with_its_two_runs_that_start_over(reduce, host):
+    v = reduce(evidence_24(host))
+    assert v["verdict"] == "READ" and {b["verdict"] for b in v["bars"].values()} == {"PASS"} and set(P.OVER) < set(v["bars"]) and len(v["bars"]) == 7, v
+    assert set(v["screens"]) == {"host", "card"} and v["looks_wrong"] == []
+
+
+def test_the_runs_that_start_over_belong_to_the_24_gb_card_alone(reduce):
+    assert [P.start_over(f"lgc4-{x}") for x in ("4090-1", "4090-2-r1", "3060-1", "3060-x", "5090-2")] == ["crowded squeezed"] * 2 + [""] * 3
+    assert not set(P.OVER) & set(reduce(evidence())["bars"])
+
+
+@pytest.mark.parametrize("path,value,bar,verdict", [
+    ((CROWDED,), None, "crowded", "UNRESOLVED"),
+    ((CROWDED, "rc"), 124, "crowded", "UNRESOLVED"),
+    ((CROWDED, "helper", "alive"), False, "crowded", "UNRESOLVED"),
+    ((CROWDED, "helper", "took"), 0, "crowded", "UNRESOLVED"),
+    ((CROWDED, *NOTE), None, "crowded", "UNRESOLVED"),
+    ((CROWDED, *NOTE, "why"), "CUDA error: device-side assert", "crowded", "FAIL"),
+    ((CROWDED, "rc"), 1, "crowded", "FAIL"),
+    ((CROWDED, "receipt"), None, "crowded", "FAIL"),
+    ((CROWDED, "receipt", "setup", "expert_residency"), "device", "crowded", "FAIL"),
+    ((CROWDED, "receipt", "correctness", "losses"), [1.0] * 19, "crowded", "FAIL"),
+    ((CROWDED, "receipt", "data", "blocks"), 152, "crowded", "FAIL"),
+    ((CROWDED, "paths", "optimizer_step", "steps"), 12, "crowded", "FAIL"),
+    ((SQUEEZED,), None, "squeezed", "UNRESOLVED"),
+    ((SQUEEZED, "paths"), None, "squeezed", "UNRESOLVED"),
+    ((SQUEEZED, "paths", "cut", "after_optimizer_steps"), 7, "squeezed", "UNRESOLVED"),
+    ((SQUEEZED, "paths", "cut", "granted_bytes"), 20 * GiB, "squeezed", "UNRESOLVED"),
+    ((SQUEEZED, *NOTE), None, "squeezed", "UNRESOLVED"),
+    ((SQUEEZED, "paths", "cut", "again"), None, "squeezed", "FAIL"),
+    ((SQUEEZED, "receipt", "measured", "device_reserved_peak_bytes"), 17 * GiB, "squeezed", "FAIL"),
+    ((SQUEEZED, "rc"), 1, "squeezed", "FAIL"),
+    ((SQUEEZED, "paths", "optimizer_step", "steps"), 28, "squeezed", "FAIL"),
+])
+def test_one_thing_wrong_in_a_run_that_starts_over_moves_its_own_bar_alone(reduce, path, value, bar, verdict):
+    v = reduce(at(evidence_24(), path, value))
+    assert v["bars"][bar]["verdict"] == verdict and {b["verdict"] for n, b in v["bars"].items() if n != bar} == {"PASS"}, v["bars"]
+    assert v["verdict"] == ("PART" if verdict == "UNRESOLVED" else "READ")
+
+
+def test_an_automatic_run_that_had_to_start_over_fails_the_memory_bar(reduce):
+    """Its receipt is that of the second start, which had no shortage: the line in its output says so."""
+    e = at(at(evidence_24(), (AUTO, *NOTE[:3]), {"started_over": {"why": "CUDA out of memory"}}), (AUTO, "memory_lines"), ["Out of memory with the experts on the card: CUDA out of memory"])
+    v = reduce(e)
+    assert v["bars"]["memory"]["verdict"] == "FAIL" and v["bars"]["memory"]["why"] == "memory ran out" and v["bars"]["choice"]["verdict"] == "PASS"
+
+
+@pytest.mark.parametrize("path,value", (((CROWDED, "options"), ["--experts", "host"]), ((SQUEEZED, "name"), "cut"), ((SQUEEZED, "receipt", "model", "model"), "org/other")))
+def test_evidence_of_other_runs_that_start_over_is_void(reduce, path, value):
+    assert reduce(at(evidence_24(), path, value))["verdict"] == "VOID"
+
+
+def test_a_cut_outlives_the_program_that_had_it(tmp_path):
+    """The run that starts over is a new program in the same process: it reads from the file what it may hold, and is held to it at once."""
+    pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from torch.optim import optimizer as o
+
+    asked, hooks = [], dict(o._global_optimizer_post_hooks)
+    cuda = SimpleNamespace(max_memory_allocated=lambda: 20 * GiB, empty_cache=lambda: None, set_per_process_memory_fraction=asked.append,
+                           get_device_properties=lambda i: SimpleNamespace(total_memory=24 * GiB))
+    try:
+        done = C.cut_card(2, 0.8, cuda, tmp_path / "paths.json.cut")
+        step, = (h for k, h in o._global_optimizer_post_hooks.items() if k not in hooks)
+        step()
+        assert not done and not asked and not (tmp_path / "paths.json.cut").exists()
+        step()
+    finally:
+        for k in set(o._global_optimizer_post_hooks) - set(hooks):
+            del o._global_optimizer_post_hooks[k]
+    assert C.keep_cut(tmp_path / "paths.json.cut", cuda) == {**done, "again": True} and done["granted_bytes"] == 16 * GiB
+    assert asked == [pytest.approx(16 / 24)] * 2
 
 
 class Card:

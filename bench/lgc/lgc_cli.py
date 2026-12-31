@@ -1,11 +1,12 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""``python lgc_cli.py COUNTERS_JSON [--cut-after N] train MODEL ...``: ``python -m loggetta train MODEL ...``, and when it ends the counters its own packages
+"""``python lgc_cli.py COUNTERS_JSON [--cut-after N | --squeeze-after N] train MODEL ...``: ``python -m loggetta train MODEL ...``, and when it ends the counters its own packages
 keep: which path the expert adapters took, which one their gradients took, whether the loss was taken in chunks, and how often the fused rotary ran; and
-whether an optimizer step ever set the run's memory peak. It sets nothing and resets nothing, but for ``--cut-after`` (:func:`cut_card`), which one extra run uses."""
+whether an optimizer step ever set the run's memory peak. It sets nothing and resets nothing, but for those two (:func:`cut_card`), each for one extra run."""
 import atexit
 import json
 import runpy
 import sys
+from pathlib import Path
 
 
 def counters() -> dict:
@@ -77,9 +78,10 @@ class OptimizerPeak:
         return got
 
 
-def cut_card(after: int, share: float, cuda) -> dict:
+def cut_card(after: int, share: float, cuda, kept=None) -> dict:
     """A real out-of-memory at a known place: after ``after`` optimizer steps this process may hold only ``share`` of the most that its tensors have
-    needed, the gaps between them included, so the allocator itself refuses in the middle of the next update. Returns the record of it, empty until it is done."""
+    needed, the gaps between them included, so the allocator itself refuses in the middle of the next update. Returns the record of it, empty until it is done.
+    ``kept`` is a file for it: a run that starts over is a new program in this process, and :func:`keep_cut` holds that one to the same."""
     from torch.optim.optimizer import register_optimizer_step_post_hook
 
     steps, done = [], {}
@@ -91,10 +93,19 @@ def cut_card(after: int, share: float, cuda) -> dict:
             cuda.empty_cache()
             cuda.set_per_process_memory_fraction(share * most / cuda.get_device_properties(0).total_memory)
             done.update(after_optimizer_steps=len(steps), needed_bytes=int(most), granted_bytes=int(share * most))
+            if kept:
+                kept.write_text(json.dumps(done))
             print(f"lgc: from here on at most {share * most / 1e9:.2f} GB of the card, {share:.2f} of the {most / 1e9:.2f} that its tensors needed", flush=True)
 
     register_optimizer_step_post_hook(then)
     return done
+
+
+def keep_cut(kept, cuda) -> dict:
+    """The cut that this run had before it started over, from the first byte on."""
+    done = json.loads(kept.read_text())
+    cuda.set_per_process_memory_fraction(done["granted_bytes"] / cuda.get_device_properties(0).total_memory)
+    return {**done, "again": True}
 
 
 def write(path, **more) -> None:
@@ -104,11 +115,12 @@ def write(path, **more) -> None:
 
 if __name__ == "__main__":
     out, more = sys.argv.pop(1), {}
-    if sys.argv[1] == "--cut-after":
-        from lgc_plan import CUT_SHARE
+    if sys.argv[1] in ("--cut-after", "--squeeze-after"):
+        from lgc_plan import CUT_SHARE, SQUEEZED_SHARE
         from torch import cuda
 
-        more["cut"] = cut_card(int(sys.argv.pop(2)), CUT_SHARE, cuda)
-        del sys.argv[1]
+        kept = Path(out + ".cut") if sys.argv.pop(1) == "--squeeze-after" else None
+        after = int(sys.argv.pop(1))
+        more["cut"] = keep_cut(kept, cuda) if kept and kept.exists() else cut_card(after, SQUEEZED_SHARE if kept else CUT_SHARE, cuda, kept)
     atexit.register(write, out, optimizer_step=watch_optimizer(), **more)
     runpy.run_module("loggetta", run_name="__main__", alter_sys=True)

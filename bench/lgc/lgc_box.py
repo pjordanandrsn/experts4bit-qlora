@@ -505,7 +505,7 @@ def reader(args, name: str, rows_file: str, options: list, own: tuple = ()) -> t
 def record(out, folder, **more) -> dict:
     """The run's record, with the package's own receipt in it, and the setup of the plan it wrote down at its start: a run that was stopped has
     no more. Half a file, from a run that died while it wrote one, counts as missing and is named under ``unreadable``."""
-    for f in [*sorted(folder.glob("*.json")), *folder.glob("*/plan.json"), *folder.glob("*/starts.jsonl")]:
+    for f in [*sorted(folder.glob("*.json")), *folder.glob("*/plan.json"), *folder.glob("*/starts.jsonl"), *folder.glob("*/start-over.json")]:
         shutil.copy(f, out / ("receipt.json" if f.parent == folder else f.name))
     names = ("receipt.json", "plan.json", "paths.json")
     receipt, plan, paths = got = [read(out / n) for n in names]

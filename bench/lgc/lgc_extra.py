@@ -1,11 +1,13 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""LGC's three extra runs, on a box of their own (LGC-PREREG.md, "The extra box"): the reader's command on the screen's few rows, each with one thing done to it.
+"""LGC's extra runs (LGC-PREREG.md, "The extra box" and "The two runs that start over"): the reader's command on the screen's few rows, each with one thing done to it.
 
     tight    a helper holds the host's memory down to ``FREE_GIB`` before the command starts
     cut      the card gives the run less memory from update ``CUT_AFTER`` on
     killed   the run is killed once it has saved, and goes on with ``train --resume``
+    crowded  a helper takes part of the card once the run has its plan: the experts have no room there, and it has to start over
+    squeezed the card gives the run less memory from update ``CUT_AFTER`` on than any way with the experts on it needs: the same, from the middle
 
-    python lgc_extra.py tight|cut|killed --out EVIDENCE --work SCRATCH --run-id ID --seconds N"""
+    python lgc_extra.py tight|cut|killed|crowded|squeezed --out EVIDENCE --work SCRATCH --run-id ID --seconds N"""
 import json
 import os
 import re
@@ -44,6 +46,20 @@ def hold(free: float, ready: str) -> None:
         time.sleep(1)
 
 
+def take(gib: float, folder: str, ready: str) -> None:
+    """The helper on the card: waits for the run's plan, takes ``gib`` there in one piece, says so, and keeps it while its parent lives."""
+    import torch                                                      # before the wait: it takes seconds, and nothing of the card
+
+    parent, kept = os.getppid(), None
+    while os.getppid() == parent and not list(Path(folder).glob("*/plan.json")):
+        time.sleep(0.1)
+    if P.DEVICE == "cuda":
+        kept = torch.empty(int(gib * GiB), dtype=torch.uint8, device="cuda")
+    Path(ready).write_text(str(int(gib * GiB) if kept is None else kept.numel()))
+    while os.getppid() == parent:
+        time.sleep(1)
+
+
 def first_to_be_killed() -> None:
     """In the run's process: were memory to run out, the run dies and not the helper or this box's shell."""
     Path("/proc/self/oom_score_adj").write_text("1000")
@@ -76,6 +92,24 @@ def cut(args, out) -> dict:
     return B.record(out, folder, name="cut", options=[], **B.follow(command, out, args.seconds))
 
 
+def crowded(args, out) -> dict:
+    command, folder = B.reader(args, "crowded", "screen.jsonl", [])
+    ready = args.work / "taken"
+    with open(out / "helper.txt", "w") as said:
+        helper = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "take", str(P.TAKEN_GIB), str(folder), str(ready)], stdout=said, stderr=subprocess.STDOUT)
+    try:
+        run = B.follow(command, out, args.seconds)
+        return B.record(out, folder, name="crowded", options=[], helper={"took": int(ready.read_text()) if ready.exists() else 0, "alive": helper.poll() is None}, **run)
+    finally:
+        helper.kill()
+        helper.wait()
+
+
+def squeezed(args, out) -> dict:
+    command, folder = B.reader(args, "squeezed", "screen.jsonl", [], own=("--squeeze-after", str(P.CUT_AFTER)))
+    return B.record(out, folder, name="squeezed", options=[], **B.follow(command, out, args.seconds))
+
+
 def killed(args, out) -> dict:
     options = ["--save-minutes", "1"]
     command, folder = B.reader(args, "killed", "screen.jsonl", options)
@@ -103,8 +137,11 @@ def main(argv=None) -> int:
     if (argv or sys.argv[1:])[:1] == ["hold"]:
         hold(float(sys.argv[2]), sys.argv[3])
         return 0
+    if (argv or sys.argv[1:])[:1] == ["take"]:
+        take(float(sys.argv[2]), *sys.argv[3:5])
+        return 0
     p = argparse.ArgumentParser()
-    p.add_argument("name", choices=P.EXTRA)
+    p.add_argument("name", choices=P.EXTRA + P.OVER)
     p.add_argument("--out", type=Path, required=True)
     p.add_argument("--work", type=Path, required=True)
     p.add_argument("--run-id", required=True)
@@ -112,7 +149,7 @@ def main(argv=None) -> int:
     args = p.parse_args(argv)
     out = args.out / "runs" / args.name
     out.mkdir(parents=True, exist_ok=True)
-    doc = {"tight": tight, "cut": cut, "killed": killed}[args.name](args, out)
+    doc = {"tight": tight, "cut": cut, "killed": killed, "crowded": crowded, "squeezed": squeezed}[args.name](args, out)
     if doc.get("why"):
         B.write(out / "not-done.json", doc)
         print(json.dumps(doc)[:600])

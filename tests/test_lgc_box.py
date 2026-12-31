@@ -30,7 +30,7 @@ from test_lgc_run import IMAGE  # noqa: E402
 SMI = r'''#!/bin/bash
 case "$*" in
   *compute-apps*) ;;
-  *name,driver_version,memory.total,memory.used*) echo "${LGC_CARD:-NVIDIA GeForce RTX 3060}, ${LGC_DRIVER:-580.95.05}, 12288, ${LGC_USED:-100}, 4, 16";;
+  *name,driver_version,memory.total,memory.used*) echo "${LGC_CARD:-NVIDIA GeForce RTX 3060}, ${LGC_DRIVER:-580.95.05}, $((${LGC_GIB:-12} * 1024)), ${LGC_USED:-100}, 4, 16";;
   *"memory.used,clocks.sm"*) echo "100, 1800, 60, 150.5, 97";;
   *memory.used*) echo 100;;
   *driver_version*) echo "${LGC_DRIVER:-580.95.05}";;
@@ -38,7 +38,7 @@ esac
 '''
 #: put into the environment the reader's install makes: a made-up card for the planner, the processor for the run
 STANDINS = r'''
-import functools, sys
+import functools, os, sys
 if "pip" not in " ".join(sys.argv[:3]):
     try:
         import dataclasses
@@ -46,22 +46,46 @@ if "pip" not in " ".join(sys.argv[:3]):
         import loggetta
         import loggetta.backends.experts4bit_train as train
         from loggetta import hardware as H
-        G, r = 1 << 30, lambda v: H.Fact(v, "reported")
-        card = H.GPU(index=0, vendor="nvidia", name="NVIDIA GeForce RTX 3060", uuid=None, compute_capability=r((8, 6)), memory_total=r(12 * G), memory_free=r(12 * G),
+        G, r, size = 1 << 30, lambda v: H.Fact(v, "reported"), int(os.environ.get("LGC_GIB", 12))
+        card = H.GPU(index=0, vendor="nvidia", name=os.environ.get("LGC_CARD", "NVIDIA GeForce RTX 3060"), uuid=None, compute_capability=r((8, 6)), memory_total=r(size * G), memory_free=r(size * G),
                      driver=r("580.95.05"), pcie_gen_max=r(4), pcie_width_max=r(16), pcie_gen_current=r(4), pcie_width_current=r(16))
         host = H.Host(cpu_model=r("cpu"), cpus=r(8), memory_total=r(64 * G), memory_available=r(60 * G), memory_limit=r(64 * G))
         loggetta.probe = H.probe = lambda **k: H.HardwareProfile(gpus=(card,), host=host, platform="Linux x86_64")
         train.run = functools.partial(train.run, device="cpu")
         import torch, types                                            # the extra run whose card gives it less: from then on 8 rows at a time do not fit
-        torch.cuda.get_device_properties = lambda i=0: types.SimpleNamespace(total_memory=12 * G)
+        torch.cuda.get_device_properties = lambda i=0: types.SimpleNamespace(total_memory=size * G)
+        on = {}
         def less(share):
             was = torch.nn.Embedding.forward
             def forward(self, x):
-                if x.shape[0] >= 8 and torch.is_grad_enabled():
+                if (on.get("experts") == "device" or size == 12 and x.shape[0] >= 8) and torch.is_grad_enabled():
                     raise torch.OutOfMemoryError("CUDA out of memory (stand-in)")
                 return was(self, x)
             torch.nn.Embedding.forward = forward
         torch.cuda.set_per_process_memory_fraction = less
+        if size == 24:                                                 # a model this small is no close fit on any card: its plan is given the way back that one has
+            import time
+            from pathlib import Path
+            import loggetta.choose as chooser
+            choose, go = chooser.choose, train.run
+            def with_a_way_back(topology, hardware, recipe, constraints=loggetta.Constraints(), **k):
+                p = choose(topology, hardware, recipe, constraints, **k)
+                if constraints.fixed or constraints.expert_residency or p.status != "feasible" or p.selected.setup["expert_residency"] != "device":
+                    return p
+                back = choose(topology, hardware, recipe, dataclasses.replace(constraints, expert_residency=("host",)), **k)
+                return dataclasses.replace(p, provenance={**p.provenance, "way_back": dataclasses.replace(back, alternatives=()).to_dict()})
+            def crowded(plan, *a, **k):
+                on["experts"] = plan.selected.setup["expert_residency"]
+                if on["experts"] == "device" and "crowded" in " ".join(sys.argv):
+                    since, taken = time.monotonic(), Path(os.environ["LGC_ROOT"]) / "lgc-work" / "taken"
+                    while not taken.exists() and time.monotonic() - since < 60:       # a real load takes far longer than the helper
+                        time.sleep(0.1)
+                    raise torch.OutOfMemoryError("CUDA out of memory (stand-in)")
+                return go(plan, *a, **k)
+            chooser.choose = with_a_way_back
+            if hasattr(loggetta, "choose") and callable(loggetta.choose):
+                loggetta.choose = with_a_way_back
+            train.run = crowded
         real = recipe.prepare_qlora_training
         recipe.prepare_qlora_training = lambda model, setup, **k: real(model, dataclasses.replace(setup, expert_kernel="reference", pin=False), **k)
         if hasattr(train, "prepare_qlora_training"):
@@ -204,7 +228,7 @@ def prepared(tmp_path_factory):
     return {"root": root, "staged": staged, "env": env}
 
 
-def go(prepared, tmp_path, run_id="lgc3-3060-1", seconds=3000, change=None, **more):
+def go(prepared, tmp_path, run_id="lgc4-3060-1", seconds=3000, change=None, **more):
     root = tmp_path / "root"
     shutil.copytree(prepared["staged"], root / "tc1")
     if change:
@@ -229,7 +253,7 @@ def other(name, text):
 
 @pytest.mark.parametrize("host", (1, 2))
 def test_the_whole_box(prepared, tmp_path, host):
-    done, w, v = go(prepared, tmp_path, f"lgc3-3060-{host}", LGC_NO_COMPILER_UNTIL=str(tmp_path / "gcc") if host == 2 else "")
+    done, w, v = go(prepared, tmp_path, f"lgc4-3060-{host}", LGC_NO_COMPILER_UNTIL=str(tmp_path / "gcc") if host == 2 else "")
     if out := os.environ.get("LGC_REHEARSAL_OUT"):
         shutil.copytree(w, Path(out) / f"tc1-{host}", dirs_exist_ok=True)
     assert v is not None and v["verdict"] == "READ" and done.returncode == 0, json.dumps(v)[:3000] + logs(done, w)
@@ -277,7 +301,7 @@ def planned_again(prepared, tmp_path, w, name, which) -> tuple:
     (again / "finalist.json").unlink()
     other("lgc_plan.py", f"import json\nSCREENS = {{'host': json.loads(open({str(again / 'screens' / 'host.json')!r}).read())}}\nREAL = options\n"
                          f"options = lambda way: REAL(way) + (['--fix', 'no_such_setting=1'] if {which} else [])\n")(again)
-    step = subprocess.run([str(work / "first" / "venv" / "bin" / "python"), "lgc_box.py", "finalist", "--run-id", "lgc3-3060-1", "--out", str(again), "--work", str(work)],
+    step = subprocess.run([str(work / "first" / "venv" / "bin" / "python"), "lgc_box.py", "finalist", "--run-id", "lgc4-3060-1", "--out", str(again), "--work", str(work)],
                           cwd=again, env=prepared["env"], capture_output=True, text=True)
     other("lgc_plan.py", "options = REAL\n")(again)                          # the reducer reads the settings that a way would be given
     return again, step, json.loads(subprocess.run([sys.executable, "lgc_reduce.py", str(again)], cwd=again, capture_output=True, text=True, check=True).stdout)
@@ -317,13 +341,28 @@ def test_the_extra_box(prepared, tmp_path):
     free = Path("/sys/fs/cgroup/memory.max")
     if not free.exists() or not free.read_text().strip().isdigit() or int(free.read_text()) > 16 << 30:
         pytest.skip("this container has no hard memory limit of at most 16 GiB")
-    done, w, v = go(prepared, tmp_path, "lgc3-3060-x", LGC_DRIVER="615.71.09", change=other("lgc_plan.py", "FREE_GIB, CUT_AFTER = 4.0, 5\n"))
+    done, w, v = go(prepared, tmp_path, "lgc4-3060-x", LGC_DRIVER="615.71.09", change=other("lgc_plan.py", "FREE_GIB, CUT_AFTER = 4.0, 5\n"))
     if out := os.environ.get("LGC_REHEARSAL_OUT"):
         shutil.copytree(w, Path(out) / "tc1-x", dirs_exist_ok=True)
     assert v is not None and {n: b["verdict"] for n, b in (v.get("bars") or {}).items()} == dict.fromkeys(P.EXTRA, "PASS"), json.dumps(v)[:4000] + logs(done, w)
     assert v["verdict"] == "READ" and done.returncode == 0 and v["bars"]["killed"]["went_on_after"] and v["score"]["adapter"] < v["score"]["base"]
     assert len(v["bars"]["cut"]["ways"]) == 2 and v["largest_loss_difference_from_tight"]["killed"] == 0      # on a processor the continued run is the same run
     assert not list(w.rglob("*.safetensors"))
+
+
+def test_a_24_gb_box_starts_over_twice(prepared, tmp_path):
+    """The real command becomes another program in its own process, with the box looking on: once before the load, once in the middle."""
+    done, w, v = go(prepared, tmp_path, "lgc4-4090-1", LGC_CARD="NVIDIA GeForce RTX 4090", LGC_GIB="24", change=other("lgc_plan.py", "CUT_AFTER = 5\n"))      # these rows are 8 updates
+    if out := os.environ.get("LGC_REHEARSAL_OUT"):
+        shutil.copytree(w, Path(out) / "tc1-24", dirs_exist_ok=True)
+    bars = {n: b["verdict"] for n, b in (v or {}).get("bars", {}).items()}
+    assert {n: bars.get(n) for n in P.OVER} == dict.fromkeys(P.OVER, "PASS"), json.dumps(v)[:4000] + logs(done, w)
+    assert set(v["screens"]) == {"host", "card"} and v["automatic"]["way"]["experts"] == "device" and v["looks_wrong"] == [], json.dumps(v)[:4000]
+    assert {b: x for b, x in bars.items() if b not in ("choice", "forecast")} == dict.fromkeys(("recipe", "result", "memory", *P.OVER), "PASS"), bars
+    for name in P.OVER:                                                # one process number for the outside, one receipt, and the plan that it became
+        assert v["bars"][name]["way"]["experts"] == "host" and "started over" in (w / "runs" / name / "output.txt").read_text()
+        assert (w / "runs" / name / "start-over.json").exists() and v["bars"][name]["started_over"]["why"]
+    assert v["bars"]["squeezed"]["cut"]["again"] and not list(w.rglob("*.safetensors"))
 
 
 def test_a_box_whose_time_runs_out_keeps_the_bars_it_has(prepared, tmp_path):
@@ -346,7 +385,7 @@ def test_a_box_whose_time_runs_out_keeps_the_bars_it_has(prepared, tmp_path):
 
 @pytest.mark.parametrize("code,says,args", [
     (9, "settings already in the environment", {"E4B_CHUNKED_LM_LOSS": "1"}),
-    (9, "not one of this lane's run ids", {"run_id": "lgc3-3060-3"}),
+    (9, "not one of this lane's run ids", {"run_id": "lgc4-3060-3"}),
     (9, "not the three candidate wheels", {"change": lambda w: next(w.glob("loggetta-*.whl")).unlink()}),
     (9, "the reader's install", {"LGC_INSTALL_FAILS": "1"}),
     (9, "the install, the card or the host", {"change": other("lgc_plan.py", "CANDIDATES['loggetta']['sha256'] = '0' * 64\n")}),
