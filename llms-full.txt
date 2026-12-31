@@ -196,7 +196,9 @@ what is measured-private and what is open, is [`STATUS.md`](STATUS.md).
 # Why does `load_in_4bit` still OOM on a Mixture-of-Experts model?
 <!-- summary: bitsandbytes' 4-bit walker replaces only nn.Linear and skips a fused MoE's 3-D expert stacks, so load_moe_4bit_streaming quantises exactly those stacks and verify_moe_4bit proves it. -->
 
-Because bitsandbytes' 4-bit walker only replaces `nn.Linear`, and transformers v5 stores a MoE's experts as one fused 3-D `nn.Parameter` per layer, so the experts — most of the weights — are silently left in bf16. `experts4bit-qlora` quantises exactly that fused stack on the way to the GPU, and `verify_moe_4bit(model, strict=True)` proves it happened.
+`load_in_4bit` uses bitsandbytes, which quantises only `nn.Linear` modules. In transformers v5, a MoE's experts are one fused 3-D `nn.Parameter` per layer, so they are silently left in bf16. The experts are most of the weights, so the model can still run out of memory (OOM).
+
+To fix it, load with `load_moe_4bit_streaming` from `experts4bit-qlora`. It quantises the fused expert stacks on the way to the GPU. Then `verify_moe_4bit(model, strict=True)` proves it happened.
 
 ## Symptoms
 
@@ -208,11 +210,20 @@ Because bitsandbytes' 4-bit walker only replaces `nn.Linear`, and transformers v
 
 ## Why it happens
 
-transformers v5 fuses each MoE layer's experts into two stacked tensors, `gate_up_proj [E, 2I, H]` and `down_proj [E, H, I]`. the bitsandbytes 4-bit walker that `from_pretrained(..., quantization_config=BitsAndBytesConfig(load_in_4bit=True))` runs looks for `nn.Linear` modules; a 3-D parameter is not one, so it is skipped without a warning (bitsandbytes#1849 <https://github.com/bitsandbytes-foundation/bitsandbytes/issues/1849>). The dense side shrinks, the experts do not, and the experts are the overwhelming majority of a MoE's bytes. Some checkpoints are worse: a naive `from_pretrained` of an MXFP4 release such as DeepSeek-V4 materialises the fp4 experts to bf16 first ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
+In transformers v5, each MoE layer's experts are fused into two stacked tensors, `gate_up_proj [E, 2I, H]` and `down_proj [E, H, I]`. The bitsandbytes 4-bit conversion looks for `nn.Linear` modules. A 3-D parameter is not one, so it is skipped without a warning. See the upstream bitsandbytes issue <https://github.com/bitsandbytes-foundation/bitsandbytes/issues/1849>.
+
+The dense side, which is the rest of the model, shrinks. The experts do not, and they are the overwhelming majority of a MoE's bytes.
+
+Some checkpoints are worse. A plain `from_pretrained` of an MXFP4 release such as DeepSeek-V4 first turns the fp4 experts into bf16 ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
 
 ## Which project solves it
 
-**experts4bit-qlora** owns loading and quantisation orchestration. Its `Experts4bit` primitive (the 4-bit face of `ExpertsNbit`; nf4 / fp4 / int8 / fp8 / bf16 / fp16 storage) is frozen quantised storage for a fused expert stack, with quantisation blocks that never cross an expert boundary. `load_moe_4bit_streaming` streams the checkpoint tensor-by-tensor onto the GPU, quantises each expert stack as it arrives and drops the bf16 source, so the bf16 model is never materialised in CPU or GPU RAM. `verify_moe_4bit` is the read-only check that works on any model, including one loaded the stock way. No kernel package is needed for this step; `grouped-nf4-gemm` only enters when you want the fused GEMM ([`qlora-fused-moe-experts.md`](qlora-fused-moe-experts.md)). Relationship to bitsandbytes and the upstream PR: [`../BITSANDBYTES.md`](../BITSANDBYTES.md).
+**experts4bit-qlora** does the loading and the quantising.
+
+- `load_moe_4bit_streaming` streams the checkpoint onto the GPU one tensor at a time. It quantises each expert stack as it arrives and drops the bf16 source. The full bf16 model is never held in CPU or GPU RAM.
+- `verify_moe_4bit` is a read-only check. It works on any model, including one loaded the stock way.
+
+The quantised expert stacks are frozen storage. This step needs no kernel package. `grouped-nf4-gemm` comes in only when you want the fused GEMM ([`qlora-fused-moe-experts.md`](qlora-fused-moe-experts.md)). For how this relates to bitsandbytes and the upstream PR, see [`../BITSANDBYTES.md`](../BITSANDBYTES.md).
 
 ## Install
 
@@ -220,7 +231,7 @@ transformers v5 fuses each MoE layer's experts into two stacked tensors, `gate_u
 pip install "experts4bit-qlora[train]"   # the streaming loader needs transformers>=5.0
 ```
 
-`e4b`, `e4b-qlora`, `experts4bit`, `expertsnbit` and `experts-mxfp4` are lookup aliases of the same package; install the canonical name.
+Other names, such as `e4b` and `experts4bit`, are lookup aliases of the same package. Install the canonical name shown above.
 
 ## Smallest correct example
 
@@ -237,7 +248,7 @@ report = verify_moe_4bit(model, strict=True)   # raises if any expert stack is s
 print(report["n_quantized"], report["n_unquantized"])
 ```
 
-To load a **pinned** checkpoint pass `revision=<commit sha>`: it reaches both the config and the snapshot lookup, so a snapshot staged at that sha loads offline as-is, no hand-written `refs/main` — held by a regression test that forces `HF_HUB_OFFLINE` over a staged hub cache with no `refs/` and drives the real `transformers`/`huggingface_hub` resolution. The receipt is `config._commit_hash`: the commit actually loaded, filled from the snapshot folder when transformers left it empty. A snapshot that resolves to a different commit is refused rather than loaded.
+To load a **pinned** checkpoint, pass `revision=<commit sha>`. A snapshot staged at that commit loads offline as it is, with no hand-written `refs/main`. Afterwards `config._commit_hash` holds the commit that was actually loaded. A snapshot that resolves to a different commit is refused.
 
 Needs: CPU-only. The same check on a model you loaded some other way:
 
@@ -251,22 +262,28 @@ for stack in report["unquantized"]:
 
 ## Expected result
 
-`verify_moe_4bit` returns `{"quantized": [...], "unquantized": [...], "n_quantized": int, "n_unquantized": int}`. After the streaming loader, `n_unquantized == 0` and every `quantized` entry reports `quant_type == "nf4"` (or the `quant_type` you passed). On a stock 4-bit load, `unquantized` lists each `...experts.gate_up_proj` with its bf16 dtype and 3-D shape, and `strict=True` raises `RuntimeError` naming the count and the fix. The loader itself refuses to return a model on which it quantised zero expert layers.
+`verify_moe_4bit` returns a report: `{"quantized": [...], "unquantized": [...], "n_quantized": int, "n_unquantized": int}`.
+
+- After the streaming loader, `n_unquantized == 0`. Every `quantized` entry reports `quant_type == "nf4"`, or the `quant_type` you passed.
+- After a stock 4-bit load, `unquantized` lists each `...experts.gate_up_proj` with its bf16 dtype and 3-D shape. With `strict=True`, you get a `RuntimeError` that names the count and the fix.
+- The loader refuses to return a model on which it quantised zero expert layers.
 
 ## Supported scope
 
-- Families ([`../ARCHITECTURE_SUPPORT.md`](../ARCHITECTURE_SUPPORT.md)): 14 claimed in `SUPPORTED_ARCHITECTURES` — OLMoE, Qwen3-MoE / Qwen3.5-MoE, Gemma-4 (text tower), gpt-oss (MXFP4 experts, dequantised bit-identically), GraniteMoe and its shared / hybrid variants, Nemotron-H, LFM2-MoE, Jamba, Kimi K3, DeepSeek-V4 Flash / Pro. Ten of them have a reference-tier row on a real published checkpoint in the support matrix; `jamba` has a toy row, `deepseek_v4` is host-limited, and `kimi_k3` / `gemma4_text` have none (the matrix says why). Checkpoints whose `model_type` sits on the `qwen2_moe`, `mixtral` or `phimoe` storage convention are read through it (`READ_COMPATIBLE_CONVENTIONS` in `loader.py`, conventions in `arch/moe_conventions.py`; the `qwen2_moe` convention alone also covers e.g. `deepseek_v2`, `ernie4_5_moe` and `qwen3_next`, probed in the support matrix); that says where the weights are, not that the model's own expert epilogue is supported.
-- Storage: `quant_type=` selects nf4 / fp4 / int8 / fp8 / bf16 / fp16 ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)); nf4 is the benchmarked default.
+- Model families: OLMoE, Qwen3-MoE / Qwen3.5-MoE, Gemma-4 (text tower), gpt-oss (MXFP4 experts, dequantised bit-identically), GraniteMoe and its shared / hybrid variants, Nemotron-H, LFM2-MoE, Jamba, Kimi K3 and DeepSeek-V4 Flash / Pro.
+- Ten families are checked on a real published checkpoint. The others have only a toy checkpoint, are host-limited, or have none. The [support matrix](../ARCHITECTURE_SUPPORT.md) lists each one and says why.
+- Checkpoints that store their experts the `qwen2_moe`, `mixtral` or `phimoe` way are read through that convention. For example, `qwen2_moe` also covers `deepseek_v2`, `ernie4_5_moe` and `qwen3_next`. That says where the weights are, not that the model's own expert epilogue is supported.
+- Storage: `quant_type=` selects nf4 / fp4 / int8 / fp8 / bf16 / fp16 ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)). The benchmarked default is nf4.
 - Environment: Linux, an NVIDIA CUDA GPU, torch>=2.2, bitsandbytes>=0.43, transformers>=5.0. CI tests Python 3.11; `requires-python` says >=3.10, which is not tested.
 
 ## Limitations
 
-- An unsupported `model_type` fails fast with a clear error; LongCat-Flash's identity experts are refused by name; `deepseek_v3` is blocked by stale remote code in the tiny checkpoint ([`../ARCHITECTURE_SUPPORT.md`](../ARCHITECTURE_SUPPORT.md)).
-- Detection in `verify_moe_4bit` is a heuristic: a module whose class name contains `Experts` holding a 3-D float parameter. A new family may need its class recognised.
-- 4-bit on a card that already fits the model is a memory trade, not a speed-up. On the measured comparator — one OLMoE-dims expert projection on one rented RTX 5090, bitsandbytes 0.50.2, dequantize-then-`linear` and `matmul_4bit` against native bf16, medians of three passes — it also cost energy: claim `e4b.train.energy-honest.5090.2026-10-05`, which supersedes the two RTX A2000 rows and `e4b.train.energy-honest` (all superseded). That is one card, one projection and an eager loop; it is not a statement about routed grouped MoE execution ([`../BITSANDBYTES.md`](../BITSANDBYTES.md)).
-- DeepSeek-V4's full-width resident load stacks one layer's experts in bf16 before quantising; use the arena path on a small card ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
-- Gemma-4-26B-A4B failed to load on 2 of 6 rented hosts in September 2026, after the experts quantised. It is unreproduced on the current loader, even on a low-RAM host (lane P55): #344 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/344>.
-- `python -m experts4bit_qlora.verify --manifest ...` is the placement-manifest verifier, not the model check; the model check is the Python function above.
+- An unsupported `model_type` fails fast with a clear error. LongCat-Flash's identity experts are refused by name. `deepseek_v3` is blocked by stale remote code in the tiny checkpoint ([`../ARCHITECTURE_SUPPORT.md`](../ARCHITECTURE_SUPPORT.md)).
+- `verify_moe_4bit` finds experts with a heuristic: a module whose class name contains `Experts` and that holds a 3-D float parameter. A new model family may need its class recognised.
+- 4-bit on a card that already fits the model is a memory trade, not a speed-up. In one measurement (one expert projection, one rented RTX 5090, bitsandbytes 0.50.2) it also cost more energy than native bf16. That is not a statement about routed MoE execution.
+- Gemma-4-26B-A4B failed to load on 2 of 6 rented hosts in September 2026, after the experts quantised. It has not been reproduced on the current loader (#344 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/344>).
+- DeepSeek-V4's full-width resident load stacks one layer's experts in bf16 before it quantises them. On a small card, use the arena path ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
+- `python -m experts4bit_qlora.verify --manifest ...` checks a placement manifest, not a model. To check a model, use the Python function above.
 
 ## Related
 
@@ -288,11 +305,13 @@ Register: [`../claims.json`](../claims.json). Status words as in [`../STATUS.md`
 # How do I train and serve MoE models released in MXFP4 (gpt-oss, DeepSeek-V4)?
 <!-- summary: Choose an MXFP4 loading or native-byte execution route by model and task; gpt-oss arena training is refused, while its separate experimental expert-training path remains unlicensed. -->
 
-The loader can decode MXFP4 and re-quantise it to NF4, or load experts for an engine that computes on the released bytes. Loading a model does not establish that every training or residency route supports it. Choose the model and task first.
+gpt-oss and DeepSeek-V4 are released with their experts in MXFP4. The loader can decode MXFP4 and re-quantise it to NF4. Or an engine can compute on the released bytes.
+
+That a model loads does not mean every training or residency route supports it. Choose the model and the task first.
 
 ## Model, task and supported entry point
 
-The [capability register](../capabilities.json) and its `training_support` records distinguish these routes:
+Find your model and task in this table. The [capability file](../capabilities.json) records the same routes.
 
 | Model | Task | Entry point | Status and evidence |
 |---|---|---|---|
@@ -305,12 +324,17 @@ The [capability register](../capabilities.json) and its `training_support` recor
 | DeepSeek-V4 | Serve from released MXFP4 bytes in an arena | `enable_mxfp4_nvme_residency` after a relocation bake | Experimental capability; preserves native bytes and the model's epilogue. The recipe below uses this model. |
 | DeepSeek-V4 | Train against a native-byte arena | `arena_train=True`, then `enable_nvme_train_residency` | Experimental; [CPU specification tests](../../tests/test_mxfp4_arena_train.py) cover layout/staging/numerics, not real-weight convergence or performance. |
 
+In short:
+
+- **gpt-oss.** Load it as NF4, or serve its native MXFP4 bytes in the paged engine. The native-byte NVMe serving engine (`enable_mxfp4_nvme_residency`) and arena training are refused. Expert training is opt-in or experimental, as the table shows.
+- **DeepSeek-V4.** Load it as NF4, or serve from a native-byte arena. Arena serving and arena training are experimental.
+
 ## Two fidelity paths — choose before loading
 
 Only the second path keeps the checkpoint's original expert bytes.
 
-1. **Decode, then re-quantise to NF4.** The quantising branch of `load_moe_4bit_streaming` (`experts4bit_qlora/loader.py`) reads the released blocks and scales through `experts4bit_qlora.formats.mxfp4.dequantize_mxfp4` — verified bit-identical to transformers' reference decode in `tests/test_mxfp4_dequant.py` — and then builds the expert stack in the storage you asked for, NF4 by default: `GptOssExperts4bit.from_gptoss(..., quant_type=quant_type)` for gpt-oss and `DeepseekV4Experts4bit.from_deepseek_v4(..., quant_type=quant_type)` for DeepSeek-V4, each of which quantises the decoded stack through `Experts4bit.from_float`. The resulting base is an NF4 re-quantisation of an exact decode of the release; whether its expert adapters can train depends on the model and path above: the decode is bit-exact, the NF4 that follows it is the quantiser's output, and that — not the release — is the provenance of the served experts. Needs no arena and no kernel package. `verify_moe_4bit(model, strict=True)` proves the stack is 4-bit, not that it is the released bytes.
-2. **Native-byte path — retain the released MXFP4 blocks and scales.** For the DeepSeek-V4 arena route, relocate the checkpoint's own blocks and scales verbatim into an arena with `nvme_arena.bake_expert_tensors` (hash-preserving; the manifest's `bake_mode` records it) and bind it with `enable_mxfp4_nvme_residency` (serving through `mxfp4_grouped`'s native kernels) or `enable_nvme_train_residency` on an `arena=..., arena_train=True` load (training against the arena, gradient checkpointing required). The paged engine's native MXFP4 store — `enable_serve_experts_int4` on gpt-oss, which never re-quantises onto the int4 grid — is the all-VRAM form of the same idea. Here the checkpoint's expert bytes are what computes, and provenance is preserved end to end.
+1. **Decode, then re-quantise to NF4.** `load_moe_4bit_streaming` decodes the released blocks and scales, then quantises them to the storage you asked for, NF4 by default. The decode is verified bit-identical to transformers' reference decode. The experts you serve are the quantiser's output, not the released bytes. Whether you can train expert adapters on them depends on the model, as the table shows. This path needs no arena and no kernel package.
+2. **Native-byte path: keep the released MXFP4 blocks and scales.** For DeepSeek-V4, copy the checkpoint's own blocks and scales unchanged into an arena, then bind an engine to it. An arena is the expert weights written to a drive. For gpt-oss, `enable_serve_experts_int4` is the all-VRAM form of the same idea. On this path the checkpoint's own expert bytes do the computing.
 
 ## Symptoms
 
@@ -320,11 +344,15 @@ Only the second path keeps the checkpoint's original expert bytes.
 
 ## Why it happens
 
-MXFP4 (OCP microscaling FP4) stores two e2m1 nibbles per byte in blocks of 32 values sharing one e8m0 power-of-two scale. gpt-oss adds per-expert biases, interleaved gate/up rows and a clamped GLU; DeepSeek-V4 keeps SwiGLU with one-sided and two-sided clamps and stores its *dense* half as block-scaled FP8 ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)). Re-quantising these experts to a uniform int4 grid fails the quality gate because NF4's levels sit on e2m1's and int4's do not ([`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md)).
+MXFP4 (OCP microscaling FP4) stores two e2m1 nibbles per byte, in blocks of 32 values that share one e8m0 power-of-two scale. On top of that, gpt-oss adds per-expert biases, interleaved gate/up rows and a clamped GLU. DeepSeek-V4 keeps SwiGLU with one-sided and two-sided clamps, and stores its *dense* half as block-scaled FP8 ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
+
+You cannot move these experts to a uniform int4 grid. That fails the quality test, because NF4's levels sit on e2m1's and int4's do not ([`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md)).
 
 ## Which project solves it
 
-**experts4bit-qlora** owns the model side: `formats.mxfp4.dequantize_mxfp4` (verified bit-identical to transformers' reference, `tests/test_mxfp4_dequant.py`), `arch/gptoss.py` (biases, de-interleave, clamped GLU, `GptOssExperts4bit`), `arch/deepseek_v4.py` (key map, FP8 dense side, `_apply_gate` epilogue), and the binding engines `engines/nvme_experts.py`, `engines/nvme_train.py` and `engines/int4_experts.py`. **grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the native MXFP4 kernels (`mxfp4_grouped`, including the decode GEMV), the relocation bake `nvme_arena.bake_expert_tensors`, and `mxfp4_residency`. Kernel-level questions belong there; `[fast]` is the seam.
+**experts4bit-qlora** owns the model side: the MXFP4 decode, the gpt-oss and DeepSeek-V4 expert code, and the engines that bind the experts to a model.
+
+**grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the native MXFP4 kernels, including the decode GEMV, and the arena bake. Take kernel-level questions there. The `[fast]` extra installs it.
 
 ## Install
 
@@ -334,6 +362,8 @@ pip install "experts4bit-qlora[train,fast]"  # loader plus the native-byte engin
 ```
 
 ## Smallest correct example
+
+This example serves DeepSeek-V4-Flash from its released MXFP4 bytes. First bake the arena. The bake relocates the bytes without re-quantising them.
 
 Needs: GPU + network + the DeepSeek-V4-Flash snapshot on local disk + local NVMe with room for the arena (147 GB of experts, claim `e4b.serve.deepseek-v4`).
 
@@ -345,6 +375,8 @@ bake_expert_tensors('/path/to/DeepSeek-V4-Flash', '/nvme/v4.mxarena',
                     name_template='layers.{layer}.ffn.experts.{expert}.{kind}',
                     kinds=V4_RESIDENCY_KINDS)"        # relocation: no re-quantisation
 ```
+
+Then load the model against the arena and bind the serving engine.
 
 Needs: the same GPU, the `[train]` and `[fast]` extras, and the arena baked above.
 
@@ -359,28 +391,34 @@ n = enable_mxfp4_nvme_residency(model, "/nvme/v4.mxarena",
 assert n > 0
 ```
 
-**DeepSeek-V4 only — experimental arena training:** load with `arena=..., arena_train=True`, then `enable_nvme_train_residency(model, arena, hot_rows=<expert count>)` with gradient checkpointing enabled ([`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)). The default NF4 loading path needs no arena and does not enable gpt-oss expert training: `load_moe_4bit_streaming("openai/gpt-oss-20b", ...)` then `verify_moe_4bit(model, strict=True)`.
+**To train against the arena (DeepSeek-V4 only, experimental):** load with `arena=..., arena_train=True`. Then call `enable_nvme_train_residency(model, arena, hot_rows=<expert count>)` with gradient checkpointing enabled ([`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)).
+
+**To take the default NF4 path instead:** call `load_moe_4bit_streaming("openai/gpt-oss-20b", ...)`, then `verify_moe_4bit(model, strict=True)`. It does not enable gpt-oss expert training.
 
 ## Expected result
 
-`enable_mxfp4_nvme_residency` returns the number of MoE modules bound (one per layer); a model loaded with `arena=` has its experts on `meta` and cannot run until an engine is bound. `enable_nvme_train_residency` returns the number of modules moved and refuses an undersized `hot_rows`. For the NF4 path, `verify_moe_4bit(model, strict=True)` returns without raising. The CPU spec for the MXFP4 training arena — layout resolution, staging into MXFP4-declared buffers, numerics against an oracle decoded from the source bytes — is `tests/test_mxfp4_arena_train.py`.
+- `enable_mxfp4_nvme_residency` returns the number of MoE modules it bound, one per layer.
+- A model loaded with `arena=` has its experts on `meta`. It cannot run until you bind an engine.
+- `enable_nvme_train_residency` returns the number of modules it moved. It refuses a `hot_rows` that is too small.
+- On the NF4 path, `verify_moe_4bit(model, strict=True)` returns without raising. That proves the stack is 4-bit, not that it is the released bytes.
 
 ## Supported scope
 
-- Families: gpt-oss (per-expert biases, clamped GLU, interleaved rows) and DeepSeek-V4 Flash / Pro (clamped SwiGLU, FP8 dense side).
-- Arena provenance: a relocation bake is hash-preserving, so the served bytes are the checkpoint's own; a quantize-at-bake NF4 arena is bit-identical to the quantiser's output, not to the release. The manifest records `bake_mode`.
+- Model families: gpt-oss and DeepSeek-V4 Flash / Pro.
+- A relocation bake preserves hashes, so the served bytes are the checkpoint's own. An arena quantised to NF4 at bake time holds the quantiser's output instead. The manifest's `bake_mode` records which one it is.
 - Version floors, all from `pyproject.toml`: the `fast` extra's floor is grouped-nf4-gemm >= 0.43.0 at this commit (validated by CI). Two lower feature floors are recorded in its comment ladder and sit below the current floor: training on an MXFP4 arena landed in grouped-nf4-gemm 0.12.0 (the `F8_E8M0` scale tag; below it `check_arena_geometry` raises `KeyError`), and the MXFP4 grouped kernels' 64-bit expert offset (grouped-nf4-gemm#205) in 0.14.0.
 - Environment: Linux, NVIDIA CUDA sm_80 or newer, Triton (Linux-only); CI tests Python 3.11.
 
 ## Limitations
 
-- A uniform int4 grid cannot serve MXFP4 experts. For gpt-oss, `enable_serve_experts_int4` never re-quantises onto the int4 grid; it installs the **native MXFP4 store** served through `mxfp4_grouped`'s decode GEMV. That store is opt-in and single-stream-oriented (batched rows fall back to NF4 when the stacks are kept via `E4B_INT4_KEEP_NF4=1`), and its quality claim is fidelity to the shipped bytes (0.0019 nats/token from their dequantized form, `e4b.serve.p44.gptoss.store-r12.kl-vs-bf16.2026-09-19`), not downstream quality.
-- `enable_fast` skips MXFP4-arena modules on purpose; their forward is wired by `nvme_experts`.
-- `enable_mxfp4_nvme_residency` refuses `ExpertsLoRA`-wrapped modules: under the arena loader the base buffers are on `meta`, and binding would discard the adapter. Serve from the arena or train against it, not both on one load.
-- `ExpertsLoRA` trains gpt-oss's biased, clamped experts on its unfused reference loop only, opt-in through `E4B_GPTOSS_EXPERT_LORA=1`; its cost against a fused route is unmeasured.
-- DeepSeek-V4's full-width resident load does not fit a small card; use the arena path.
-- A bf16 checkpoint's training arena is an NF4 quantise-at-bake (grouped-nf4-gemm's `nvme_bake_nf4`, [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)), not the native-byte path; `e4b.open.tr2-repro-gap` (reproducing the TR2 training receipt) stays open in the register.
-- Training on an MXFP4 arena has a CPU spec and a bench directory (`bench/mxfp4-arena-train/`) but no entry in the claims register: a capability, not a measured result.
+- A uniform int4 grid cannot serve MXFP4 experts. For gpt-oss, `enable_serve_experts_int4` installs a native MXFP4 store instead. The store is opt-in and built for a single stream. Batched rows fall back to NF4 if you keep the stacks with `E4B_INT4_KEEP_NF4=1`.
+- The quality result for that store is fidelity to the shipped bytes: 0.0019 nats/token from their dequantized form. It is not a measure of downstream quality.
+- `enable_fast` skips MXFP4-arena modules on purpose.
+- `enable_mxfp4_nvme_residency` refuses modules wrapped in `ExpertsLoRA`, because binding would discard the adapter. On one load, serve from the arena or train against it, not both.
+- `ExpertsLoRA` trains gpt-oss's experts only on its unfused reference loop. You opt in with `E4B_GPTOSS_EXPERT_LORA=1`. Its cost against a fused route is not measured.
+- DeepSeek-V4's full-width resident load does not fit a small card. Use the arena path.
+- A training arena for a bf16 checkpoint is quantised to NF4 at bake time, with grouped-nf4-gemm's `nvme_bake_nf4` ([`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)). That is not the native-byte path.
+- Training on an MXFP4 arena is a capability, not a measured result. Its CPU tests (`tests/test_mxfp4_arena_train.py`) cover layout, staging and numerics, not convergence or performance on real weights.
 
 ## Related
 
@@ -402,9 +440,14 @@ Register: [`../claims.json`](../claims.json).
 # How do I offload MoE experts to host RAM, or serve and train them from an NVMe arena?
 <!-- summary: Bind pinned host RAM or a baked NVMe arena to a real model with the streaming loader and the nvme_residency, mxfp4_nvme_residency and nvme_train_residency engines. -->
 
-**This is the model-level integration page**: the loaders and the `experts4bit-qlora` engines that bind pinned host RAM or an NVMe arena to a real model. Choosing a path by workload and by the memory tier that ran out is [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md), the decision/router page; the arena bake, reader and tier primitives themselves are the kernel package's page, stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
+This page shows how to offload the experts of a Mixture-of-Experts (MoE) model when they do not fit on the GPU. You have two places to keep them:
 
-For host RAM, `load_moe_4bit_streaming(..., offload=True)` pins each layer's frozen 4-bit experts in CPU RAM and streams one layer to the GPU at a time. When the experts do not fit host RAM either, bake them into an arena with `grouped-nf4-gemm` and bind it with `enable_nvme_residency` or `enable_mxfp4_nvme_residency` (serving) or `enable_nvme_train_residency` (training): cold rows are read from NVMe on demand while a pinned-DRAM hot tier of `hot_rows` absorbs repeats.
+- **Pinned host RAM.** Load with `load_moe_4bit_streaming(..., offload=True)`. The frozen 4-bit experts stay in CPU RAM and go to the GPU one layer at a time.
+- **An NVMe arena.** Use this when the experts do not fit in host RAM either. Bake them into an arena with `grouped-nf4-gemm`, then attach it to the model. Rows are read from the drive on demand, and `hot_rows` of them stay in pinned RAM to absorb repeats.
+
+To attach an arena, call `enable_nvme_residency` or `enable_mxfp4_nvme_residency` to serve, or `enable_nvme_train_residency` to train.
+
+This is the model-level integration page. If you are still choosing a path, start with [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md).
 
 ## Symptoms
 
@@ -414,11 +457,17 @@ For host RAM, `load_moe_4bit_streaming(..., offload=True)` pins each layer's fro
 
 ## Why it happens
 
-Layer-granular offload bounds VRAM but not host RAM: its homes are the full `[E, ...]` packed stacks for every layer at once. Top-k routing touches a small fraction of the expert set per token, so the cold tail only has to be *reachable*, not resident. An arena is a baked, expert-row-addressable file; reads are `O_DIRECT` where the platform allows, so the page cache is neither needed nor helpful and host RAM does not have to exceed the arena ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
+Layer-by-layer offload limits VRAM, but not host RAM. Host RAM still holds the packed experts of every layer at once.
+
+Each token is routed to only a small fraction of the experts. The rest have to be reachable, but they do not have to be in memory.
+
+An arena is a baked file that you can read one expert row at a time. Reads use `O_DIRECT` where the platform allows, so they do not need the page cache. Host RAM does not have to be larger than the arena ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
 
 ## Which project solves it
 
-**grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the host/NVMe primitives: the bake (`nvme_bake_nf4` re-quantises a bf16 or block-FP8 source to NF4; `nvme_arena.bake_expert_tensors` *relocates* native MXFP4 bytes verbatim), the reader, `nvme_residency.ColdTier`, and `capacity_for_bytes` for sizing `hot_rows` from measured free RAM. **experts4bit-qlora** owns binding the arena to a real model: `engines/nvme_experts.py` replaces the frozen module's forward for serving; `engines/nvme_train.py` leaves the adapter's forward alone and moves only the frozen base's *home* from pinned RAM to the arena. `[fast]` is the seam.
+**grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the host and NVMe primitives: the bake, the reader, and `capacity_for_bytes`, which sizes `hot_rows` from measured free RAM. **experts4bit-qlora** attaches the arena to a real model. The `[fast]` extra installs grouped-nf4-gemm.
+
+There are two ways to bake. `nvme_bake_nf4` re-quantises a bf16 or block-FP8 checkpoint to NF4. `nvme_arena.bake_expert_tensors` moves native MXFP4 bytes into the arena unchanged.
 
 ## Install
 
@@ -450,67 +499,46 @@ n_fast = enable_fast_train(model, dgrad=True)   # after the engine
 assert n_fast > 0
 ```
 
-Serving a native-MXFP4 arena (DeepSeek-V4) is the other side of the seam — [`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md). Serving an NF4 arena uses `enable_nvme_residency(model, ARENA, hot_sets, hot_rows=...)` on a model loaded with `arena=ARENA` and *no* `arena_train`, with one `hot_sets` entry per MoE module from `hot_sets_from_profile`.
+The example sets up training from an arena.
+
+To serve an NF4 arena instead, load with `arena=ARENA` and without `arena_train`. Then call `enable_nvme_residency(model, ARENA, hot_sets, hot_rows=...)`. Pass one `hot_sets` entry per MoE module, taken from `hot_sets_from_profile`.
+
+To serve a native-MXFP4 arena (DeepSeek-V4), see [`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md).
 
 ## Expected result
 
-`enable_nvme_train_residency` returns the number of `ExpertsLoRA` modules moved onto the arena (one per MoE layer); `arena_train_stats(model)` reports the tier afterwards. Undersized `hot_rows` is refused at attach, not many steps in. `verify_moe_4bit(model, strict=True)` still passes because the experts remain `Experts4bit` stacks. On the serving side, `enable_nvme_residency` returns the number of modules patched and refuses to stamp a partial set.
+- `enable_nvme_train_residency` returns the number of modules it moved onto the arena: one per MoE layer.
+- `arena_train_stats(model)` reports on the arena afterwards.
+- If `hot_rows` is too small, the call refuses when you attach, not many steps into training.
+- `verify_moe_4bit(model, strict=True)` still passes.
+- When you serve, `enable_nvme_residency` returns the number of modules it patched. It refuses to patch only some of them.
 
 ## Supported scope
 
-- Families in the register for this path: Qwen3-MoE, Gemma-4 and OLMoE (host-RAM ceiling receipts, `e4b.offload.arena-vs-host-ram`) and DeepSeek-V4-Flash (native MXFP4, `e4b.serve.deepseek-v4`). gpt-oss has no native-MXFP4 arena route here: `enable_mxfp4_nvme_residency` refuses its bias-carrying modules, and it has no arena-training route ([`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md)).
-- Training through either tier needs gradient checkpointing (either kind). Attach the engine before `enable_fast_train`: it compresses the expert absmax, which the engines can't read.
-- Arena formats: NF4 quantize-at-bake (four segments per expert row) and native MXFP4 relocation (six segments, fused on read). The manifest's `bake_mode` records which provenance claim the arena supports.
+- Measured model families: Qwen3-MoE, Gemma-4 and OLMoE under a host RAM limit, and DeepSeek-V4-Flash with a native MXFP4 arena. See Evidence below.
+- gpt-oss has no native-MXFP4 arena path here, because `enable_mxfp4_nvme_residency` refuses modules that carry a bias. It has no arena training path either ([`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md)).
+- Training with either path needs gradient checkpointing, of either kind.
+- Attach the engine before you call `enable_fast_train`.
+- There are two arena formats: NF4 quantize-at-bake and native MXFP4 relocation. The manifest's `bake_mode` records which one the arena is.
 - Environment: Linux, NVIDIA CUDA sm_80 or newer, grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), Triton (Linux-only), local NVMe or a fast block device, pinned host RAM for the hot tier; CI tests Python 3.11.
 
 ## Training with a pinned host copy
 
-These options use a uniform NF4 streaming load. Set `offload=True, pin=True`,
-enable non-reentrant gradient checkpointing, turn off the KV cache and call
-`enable_fast_train(model, dgrad=True, absmax_dq=False)` before applying the
-contexts. Complete forward and backward in the same context and CUDA stream.
+With the experts in pinned host RAM, training can copy only the routed rows of each layer. This is the default with a uniform NF4 streaming load, set up like this:
 
-Ordinary pinned NF4 layers in training mode now copy only the routed rows
-by default with the settings above. This uses the IDs from grouped dispatch,
-coalesces adjacent rows and checks coverage again in backward. The GPU buffer
-still has the full layer shape. Set `E4B_TRAIN_EXACT_ROWS=0` to use whole-layer
-transfers, for example to compare a workload that routes nearly every expert.
-The log says once which of the two ran and, for whole layers, why.
-An offloaded `layer_major_step` keeps whole-layer staging through backward,
-even with `E4B_BACKWARD_PREFETCH=0`. Its forward can share a stack across
-micro-batches, and recomputation can select different rows. Serving,
-compressed scales, NVMe, prefetch, route reuse and arena policies are unchanged.
+- Load with `offload=True, pin=True`.
+- Turn on non-reentrant gradient checkpointing.
+- Turn off the KV cache.
+- Call `enable_fast_train(model, dgrad=True, absmax_dq=False)` before you enter the contexts below.
 
-With `E4B_EXPERT_PROFILE`, a transfer of exact rows contributes the bytes
-actually copied to that layer. Reusing rows already on the device adds
-no transfer. The profiler groups timing under `exact`. The separate
-`E4B_OFFLOAD_STATS` report keeps the `routed` label.
+The GPU buffer still has the full layer shape. To copy whole layers instead, set `E4B_TRAIN_EXACT_ROWS=0`. An offloaded `layer_major_step` still stages whole layers through backward.
 
-- For attention-only training, pass `expert_adapters=False` to
-  `load_moe_4bit_streaming`, then add the attention adapters. Keep the default
-  when loading any trained expert deltas. An omitted expert bank cannot
-  accept a trained delta.
-- For a Qwen3-MoE suffix, pass `expert_adapters=range(start, depth)`. Create
-  `split = FrozenPrefix(model, start, max_bytes=budget)` after all patching.
-  Use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches
-  the fixed prefix on CPU by exact input IDs, mask and positions.
-  `cache=False` runs the full model for comparison. Only repeat inputs can hit.
-  The byte limit covers hidden states. Rebuild on placement or code changes
-  and call `split.clear()` after out-of-band data writes. The cache also cannot
-  see a change on a prefix module: another `top_k` on a gate,
-  `attention_dropout` on an attention layer, a hook or a replaced forward. Call
-  `split.clear()` after one of these. Leave dropout, auxiliary router losses,
-  autocast and prefix gradients off. An adapter tensor that is frozen when the
-  prefix is built stays frozen.
-- `resident_layers` copies whole banks. Its byte ceiling covers the selected
-  weights and scales. Reserve additional memory for staging, activations,
-  gradients and other processes. The check samples current device headroom.
+Three options build on this setup. The example below combines them.
+
+- **Train only the last layers of a Qwen3-MoE model.** Pass `expert_adapters=range(start, depth)` to the loader. A layer loaded without expert adapters cannot accept a trained expert delta, so keep the default when you load one. After all patching, create `split = FrozenPrefix(model, start, max_bytes=budget)` and use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches the output of the fixed prefix on the CPU. Only a repeated input can hit the cache. Call `split.clear()` after you change a prefix module or write data out of band, and rebuild it after placement or code changes. Leave dropout, auxiliary router losses, autocast and prefix gradients off. An adapter tensor that is frozen when you build the prefix stays frozen.
+- **Keep whole layers on the GPU.** `resident_layers` copies the whole expert bank of each layer you select. Its byte limit covers the weights and scales only. Leave memory for staging, activations, gradients and other processes.
 - Optional `profiled_rows` uses `ExpertRowOrder`, introduced in grouped-nf4-gemm 0.53.0.
-  It keeps the logical host original for saving plus a pinned copy for
-  nonidentity orders. `max_host_bytes` is the budget for that copy, per layer. It
-  counts each tensor at the power of two PyTorch pins, for example 432 MiB for a
-  Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows or a
-  smaller cap to bound launches. Every destination is still full sized.
+  It takes a row order built from profile counts, as in the example. `max_host_bytes` is the budget for its pinned copy, per layer. It counts each tensor at the power-of-two size that PyTorch pins, for example 432 MiB for a Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows, or a smaller cap to limit the number of launches.
 
 ```python
 # GPU, pinned host weights and a Qwen3-MoE model prepared as above. Supply profile counts and byte budgets.
@@ -529,28 +557,25 @@ with resident_layers(model, [start + 1], max_bytes=gpu_budget, reserve_bytes=res
             split(ids, labels=labels).loss.backward()
 ```
 
-The hint copies the previous forward's rows on a transfer stream. A custom
-`predict` callable can return a subset or abstain. The dispatcher checks
-the router's requested groups and fills every missing row before use. Inspect
-`rows.stats` for consumed hints, wasted rows, hits, misses, copies and bytes.
-Keep route-plan reuse, layer-major holds, CUDA graph capture and competing
-prefetch modes disabled. Each policy owns its own layer. Exit the contexts
-to return to the default streaming policy.
+Run forward and backward in the same context and on the same CUDA stream. The example also gives a prefetch hint, which copies the previous forward's rows on a transfer stream. Every missing row is still filled before use. Read `rows.stats` for hits, misses, copies and bytes.
+
+Keep route-plan reuse, layer-major holds, CUDA graph capture and competing prefetch modes disabled. Each policy owns its own layer. Exit the contexts to return to the default streaming policy.
 
 ## Limitations
 
-- **The training arena is a separate bake, on a GPU**: grouped-nf4-gemm's `nvme_bake_nf4` (`python -m nvme_bake_nf4 --snapshot <local snapshot dir> --out <arena>`) quantises a bf16 checkpoint's experts into the four NF4 segments `enable_nvme_train_residency` stages; the host-RAM ceiling receipts baked theirs with it (`bench/host-ram-ceiling/prep.sh`). `TRAIN_ARENA` in the trainer takes a *path* to such an arena. The register still lists `e4b.open.tr2-repro-gap` (open) for reproducing the TR2 training receipt; no TR2 rerun from an `nvme_bake_nf4` arena is recorded.
-- `hot_rows` floors are hard: at least `k` for decode, approaching `min(T*k, num_experts)` for a prefill batch, and at least `num_experts` for training. Undersizing raises rather than thrashing.
-- Training on an arena lifts the **host RAM** ceiling, not VRAM: one layer's full `[E, ...]` stack is still device-resident, and gradient checkpointing is required.
-- The serving engines refuse `ExpertsLoRA`-wrapped modules rather than discard the adapter; `enable_mxfp4_nvme_residency` and training are mutually exclusive on one load.
-- The per-step cost of arena training does not travel across cards (an arena step includes an NVMe read); quote it with the card attached (notes on `e4b.offload.arena-vs-host-ram`).
-- Bulk host-RAM offload at decode is transfer-bound; for speed use the pipelined engine ([`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md)).
+- **The training arena is a separate bake, on a GPU.** Run grouped-nf4-gemm's `python -m nvme_bake_nf4 --snapshot <local snapshot dir> --out <arena>`. It quantises the experts of a bf16 checkpoint to NF4. `TRAIN_ARENA` in the trainer takes the path to that arena. For a worked example, see `bench/host-ram-ceiling/prep.sh`.
+- One earlier training result has not yet been reproduced from published artifacts (see Evidence).
+- `hot_rows` has hard floors: at least `k` for decode, approaching `min(T*k, num_experts)` for a prefill batch, and at least `num_experts` for training. A value that is too small raises an error.
+- Training from an arena lifts the host RAM limit, not the VRAM limit. One layer's full expert stack is still on the GPU.
+- The serving engines refuse modules wrapped in `ExpertsLoRA` instead of discarding the adapter. You cannot use `enable_mxfp4_nvme_residency` and training on the same load.
+- The per-step cost of arena training does not carry over from one card to another. Each step includes an NVMe read.
+- At decode, whole-layer offload to host RAM is limited by transfer speed. For speed, use the pipelined engine ([`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md)).
 
 ## Use this page when…
 
-- **you are wiring a model** — `load_moe_4bit_streaming(..., offload=True)`, the arena loader (`arena=`, `arena_train=True`), `enable_nvme_residency` / `enable_mxfp4_nvme_residency` / `enable_nvme_train_residency` — this page, the model-level integration page.
-- **you are choosing** a path by workload and by the memory tier that ran out — [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md), the decision/router page.
-- **you are baking, reading or sizing the tier itself** — `nvme_bake_nf4`, `bake_expert_tensors`, the reader, `ColdTier`, `capacity_for_bytes` — the kernel package's stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
+- **You are wiring a model**: this page, the model-level integration page.
+- **You are choosing a path** by workload and by the memory that ran out: [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md).
+- **You are baking, reading or sizing the arena itself**, the NVMe primitives: the kernel package's stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
 
 ## Related
 
@@ -572,11 +597,21 @@ Register: [`../claims.json`](../claims.json).
 # How do I QLoRA-train the fused experts of a MoE (per-expert LoRA on 4-bit experts)?
 <!-- summary: ExpertsLoRA adds a trainable per-expert low-rank delta before each routed expert's activation over a frozen NF4 stack PEFT cannot target; enable_fast_train runs it on grouped kernels. -->
 
-Load with `load_moe_4bit_streaming`, which installs a frozen NF4 `Experts4bit` stack wrapped in trainable per-expert `ExpertsLoRA` adapters for every MoE layer, then train with `python -m experts4bit_qlora.train` or your own loop. In your own loop, add `enable_fast_train(model, dgrad=True)` from the `[fast]` extra to run the step through `grouped-nf4-gemm`'s grouped kernels, and assert its return value; the trainer does the same with `FAST_TRAIN=1` and otherwise trains through the per-expert reference loop.
+PEFT cannot attach LoRA to the experts of a fused MoE checkpoint. This package can. It trains one LoRA pair per expert, over frozen 4-bit experts.
+
+- Load with `load_moe_4bit_streaming`. Each MoE layer gets a frozen NF4 `Experts4bit` stack, wrapped in trainable `ExpertsLoRA` adapters.
+- Train with `python -m experts4bit_qlora.train` or your own loop.
+- For speed, call `enable_fast_train(model, dgrad=True)` from the `[fast]` extra and check its return value. In the trainer, set `FAST_TRAIN=1`.
+
+Speed, memory and the comparison with Unsloth are under Measured result.
 
 ## The abstraction that fails, and what replaces it
 
-PEFT expects `nn.Linear` targets. A fused MoE checkpoint stores each layer's experts as stacked 3-D projections — `gate_up_proj [E, 2I, H]` and `down_proj [E, H, I]` — so there is no per-expert `Linear` for `target_modules` to match. A delta hung on the stack as a whole would also compute the wrong function: the low-rank term has to be applied per routed expert *before* that expert's activation (`act(W_e x + B[e] A[e] x)`, not `act(W_e x) + d`). `ExpertsLoRA` supplies the adapter abstraction — stacked per-expert `A[e]` / `B[e]` over the frozen packed base, the delta injected pre-activation — and `grouped-nf4-gemm` supplies the fused grouped forward and, with `dgrad=True`, the optional input-gradient kernel.
+PEFT expects `nn.Linear` targets. A fused MoE checkpoint stores each layer's experts as stacked 3-D projections, `gate_up_proj [E, 2I, H]` and `down_proj [E, H, I]`. So `target_modules` finds no per-expert `Linear`.
+
+A single delta on the whole stack would compute the wrong function. The low-rank term must be applied per routed expert, *before* that expert's activation: `act(W_e x + B[e] A[e] x)`, not `act(W_e x) + d`.
+
+`ExpertsLoRA` does this with one `A[e]` / `B[e]` pair per expert over the frozen packed base. `grouped-nf4-gemm` supplies the fused grouped forward and, with `dgrad=True`, the optional input-gradient kernel.
 
 ```text
 Ordinary PEFT:     nn.Linear per projection  <-  LoRA A/B hooked on each Linear
@@ -613,11 +648,13 @@ grouped forward (grouped-nf4-gemm)   +   optional dgrad (enable_fast_train(model
 
 ## Why it happens
 
-Adapter libraries attach low-rank deltas to `nn.Linear`. A fused expert stack has no per-expert Linear to hook, and the adapter must land *before* the nonlinearity for each routed expert. `ExpertsLoRA` therefore re-implements the expert math: for each expert `e` the frozen 4-bit projections get a trainable `scaling * (x @ A[e].T) @ B[e].T` term, with stacked `A`/`B` per expert, while the base's projection re-dequantises in backward so no dequantised-expert activation is held (`experts4bit_qlora/lora.py`, [`../BITSANDBYTES.md`](../BITSANDBYTES.md)). The reference forward is a per-expert loop by design; the speed comes from the kernel side.
+`ExpertsLoRA` re-implements the expert math. Each expert `e` gets a trainable `scaling * (x @ A[e].T) @ B[e].T` term beside its frozen 4-bit projections. In backward the base is dequantised again, so no dequantised copy is held ([`../BITSANDBYTES.md`](../BITSANDBYTES.md)).
+
+The reference forward is a loop over the experts, by design. The speed comes from the kernels.
 
 ## Which project solves it
 
-**experts4bit-qlora** owns the adapter (`ExpertsLoRA`), the streaming loader, the trainer and the training-side offload. **grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the kernels: `enable_fast_train` routes the `ExpertsLoRA` training forward through its `nf4_qlora.fused_grouped_lora`, and `dgrad=True` routes the backward through its single-launch dgrad kernel. `[fast]` is the seam. `enable_batched_train` is the no-extras fallback when the kernel package will not build.
+**experts4bit-qlora** provides the adapter (`ExpertsLoRA`), the streaming loader, the trainer and offload during training. **grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) provides the kernels that `enable_fast_train` uses. The `[fast]` extra installs it. If it will not build, `enable_batched_train` is a fallback that needs no extras.
 
 ## Install
 
@@ -672,28 +709,30 @@ print(f"one expert-adapter step completed; loss={loss.item():.4f}")
 # for dataset loading, evaluation, schedules and adapter checkpoints.
 ```
 
-The assertion is there because acceleration must be observed, not assumed: `enable_fast_train` returns `0` rather than raising when the kernel package is absent, and from the caller's side `0` looks exactly like the per-expert loop it was meant to replace. Keep the assert in your own loop.
+Keep the assert in your own loop. If the kernel package is missing, `enable_fast_train` returns `0` and does not raise. Training then silently stays on the per-expert loop.
 
 For 8-bit AdamW, use `build_optimizer(trainable, "adamw_8bit", lr=1e-4)` in place of `torch.optim.AdamW`: bitsandbytes' updates, with one wait for the card a step instead of one after every tensor.
 
-The shipped trainer provides dataset training (tatsu-lab/alpaca, response-only loss) and adapter checkpoints from environment variables (there are no CLI flags; `--help` prints them). It runs the per-expert reference loop unless `FAST_TRAIN=1` (the fused path, `enable_fast_train(model, dgrad=True)`, refused when it patches nothing); `LAYER_MAJOR=1` implies it. Without `MODEL`, it and `infer` default to `allenai/OLMoE-1B-7B-0924`, not the model above; set `MODEL=` on both to change it:
+The shipped trainer adds dataset training (tatsu-lab/alpaca, response-only loss) and adapter checkpoints. You configure it with environment variables. It has no CLI flags, and `--help` prints the variables.
 
 ```bash
 STEPS=150 R=8 TRAIN_EXPERTS=1 OFFLOAD_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
-For attention-only training, use `QLoRASetup(train_experts=False)` or pass
-`expert_adapters=False` to `load_moe_4bit_streaming`. The frozen NF4 experts
-still propagate input and routing gradients without allocating expert adapter
-parameters. Keep the default when loading a trained expert adapter.
+- The trainer uses the per-expert reference loop unless you set `FAST_TRAIN=1`. With it, the trainer refuses to run if the fused path patched nothing.
+- Without `MODEL`, the trainer and `infer` load `allenai/OLMoE-1B-7B-0924`, not the model above. Set `MODEL=` on both.
+- To train attention only, use `QLoRASetup(train_experts=False)` or pass `expert_adapters=False` to `load_moe_4bit_streaming`. Keep the default when you load a trained expert adapter.
 
 ## Expected result
 
-`verify_moe_4bit(model, strict=True)` returns without raising. `enable_fast_train` returns the number of `ExpertsLoRA` modules patched — one per MoE layer — and `0` means you are silently on the reference loop ([`../../CONTRIBUTING.md`](../../CONTRIBUTING.md) explains why every enabler returns a count). The trainer writes the adapter (`adapter_best.pt`) under `OUT`; `python -m experts4bit_qlora.infer` serves it over the same NF4 base with `ADAPTER=./out/adapter_best.pt`.
+- `verify_moe_4bit(model, strict=True)` returns without raising.
+- `enable_fast_train` returns the number of `ExpertsLoRA` modules it patched: one per MoE layer. A return value of `0` means you are on the reference loop.
+- The trainer writes the adapter to `adapter_best.pt` under `OUT`.
+- `python -m experts4bit_qlora.infer` serves it over the same NF4 base. Set `ADAPTER=./out/adapter_best.pt`.
 
 ## Supported scope
 
-- Families, per path and from evidence — the capability's `model_families` (`olmoe`, `qwen3_moe`, `gemma4_text`, `mixtral`, `granitemoe`) is exactly the families whose `fast_train` cell below is `supported`:
+The fused path is supported on five families: `olmoe`, `qwen3_moe`, `gemma4_text`, `mixtral` and `granitemoe`. Each passed the loss-parity criteria on real weights, over 60 steps on one text. `gpt_oss` is refused. The table lists the six families tested, by training path.
 
 | model_type | quantize | reference_train | fast_train (the headline path) | batched_train | nvme_train | native_mxfp4_train |
 |---|---|---|---|---|---|---|
@@ -704,28 +743,27 @@ parameters. Keep the default when loading a trained expert adapter.
 | `gpt_oss` | supported (bare `GptOssExperts4bit`; tp1) | refused — no `ExpertsLoRA`; attention-only QLoRA trains (`…gptoss.attn_only…`, OK · no pair) | refused — `enable_fast_train` returns 0 (`…gptoss.fused…`, REFUSED) | refused — `enable_batched_train` returns 0 (`…gptoss.batched…`, REFUSED) | refused — `enable_mxfp4_nvme_residency` refuses bias-carrying modules (#402; it had defaulted to the V4 epilogue, #397), `enable_nvme_train_residency` refuses bare modules, and the `arena_train=True` wrap is refused on structure | **experimental** — grouped-nf4-gemm's `ExpertsMxfp4LoRA`; tp1 canary and provenance passed on its own text (`…gptoss.mxfp4…`, EXPERIMENTAL); never licensed |
 | `mixtral` | supported (tp1: the first real-weight pass through the `w1/w3/w2` fusion, `offload=True`) | supported (tp1, offload) | **supported** — tp1 OK · PASS under offload at half the reference loop's peak VRAM (`…mixtral.fused…`); **entered `model_families` on this row** | supported — tp1 OK · PASS, the kernel reached everywhere (the 8-expert shape; `…mixtral.batched…`) | not_tested | n/a |
 
-  Each cell is one of `supported` (completed under the registered protocol with a PASS/OK receipt), `refused` (with the reason), `void` (ran, unreadable), `harness_error`, `not_tested`, `experimental`, `n/a` — per path, never a flat flag; the machine-readable form, with the claim id behind every `supported` / `void` / `refused` cell, is `training_support` in [`../capabilities.json`](../capabilities.json), validated by `scripts/check_capabilities.py`, and `model_families` is exactly the families whose `fast_train` is `supported`. Row statuses in the tp1 receipt are one of OK / REFUSED / HARNESS_ERROR / ALARM / OOM / NOT_RUN / EXPERIMENTAL with the parity verdict (PASS / FAIL / VOID) as a separate column. On top of that table, the attention-4-bit configuration (`TRAIN_ATTN_4BIT`, `reference_attn4`/`fused_attn4`) has its own receipts since tp2/P40 (2026-09-06): supported on `granitemoe`, `olmoe`, `qwen3_moe` and `mixtral` (`e4b.train.h2h.unsloth.<family>.5090.2026-09-06.arm.e4b.*`, internal parity PASS on each); **supported on `gemma4_text` since lane P67** (2026-09-24): its arms run since #435 (P56, tp4, P67; all 115 projections), and P67 measured the per-family floor band that tp1's constant band lacked (#713 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/713>, `e4b.train.p67.gemma4.fused-attn4.floor-band.5090.2026-09-24`; tp2/P40's arms had died before a step on `quantize_attention_projections_4bit converted 100 projections, expected 120`; the bf16-attention `fast_train` cell above is unchanged); refused on `gpt_oss` (96 of 96 attention projections carry a bias, and the converter refuses bias-carrying projections). The per-family reasons live in `training_support`'s path entries. DeepSeek-V4 is admitted by structure (the base supplies its clamped epilogue via `_apply_gate`, [`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)) and has no training receipt. The per-family training table with every row's status is the tp1 section of [`../ARCHITECTURE_SUPPORT.md`](../ARCHITECTURE_SUPPORT.md); the loader's families are in [`bitsandbytes-moe-load-in-4bit-still-ooms.md`](bitsandbytes-moe-load-in-4bit-still-ooms.md).
-- Storage: nf4 is the benchmarked QLoRA default; fp4 / int8 / fp8 / bf16 / fp16 carry a tested LoRA-step contract only ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)).
-- `OFFLOAD_EXPERTS=1` / `offload=True` is what makes a 30B-class MoE train on a 12 GB or 24 GB card ([`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md)).
-- **Double-quantized expert absmax, the default for resident training:** `python -m experts4bit_qlora.train` applies it by default since TC1 amendments 28 / 31 (1.4 % of the step for 1.34 GB on Qwen3-30B-A3B, 2.3 % for 2.04 GB on Mixtral-8x7B, held-out within 0.003), and `enable_fast_train` does since TC1 amendment 56 (packed 4,096-token rows: 1.002 of the step for 1.35 GB; one RTX 5090, torch 2.12 -- torch 2.8 unread there); `E4B_ABSMAX_DQ=0` (or `enable_fast_train(..., absmax_dq=False)`) turns it off, `=1` requires it, and expert offload / `TRAIN_ARENA` keep the fp32 absmax. In code, `compress_expert_absmax_(model)` (returns the stacks compressed; assert it). Each wrapped NF4 stack keeps one fp32 absmax per 64 weights — about 2.8 GB on Mixtral-8x7B and 1.8 GB on Qwen3-30B-A3B; this stores it the way bitsandbytes' `quantize_4bit(compress_statistics=True)` does (the offset, 8-bit codes, one fp32 per 256), 3.94x smaller. The absmax values become bitsandbytes' double-quantized ones, which is what Unsloth's double-quant trains on, and they are lossy against fp32. With the switch off nothing changes. `enable_fast_train` and the reference loop expand one layer's absmax to fp32 just in time (`expert_absmax_fp32`). Expert offload, `enable_batched_train`, the residency, NVMe and hybrid engines, and the gpt-oss / DeepSeek-V4 per-expert forwards refuse a compressed model with `AbsmaxCompressedError`. No speed or memory claim is registered for it yet.
+- `supported` means the path passed its test. `refused` means the code declines to run, for the reason given. `void` means it ran, but the result could not be read.
+- The same data is `training_support` in [`../capabilities.json`](../capabilities.json). Results per family are in [`../ARCHITECTURE_SUPPORT.md`](../ARCHITECTURE_SUPPORT.md).
+- 4-bit attention (`TRAIN_ATTN_4BIT`) is supported on `granitemoe`, `olmoe`, `qwen3_moe` and `mixtral`, and since 2026-09-24 on `gemma4_text`, under that family's own measured band. It is refused on `gpt_oss`, whose attention projections carry a bias.
+- DeepSeek-V4 is accepted by the code, but has no training result ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
+- nf4 is the benchmarked QLoRA storage. fp4, int8, fp8, bf16 and fp16 are tested for a LoRA step only ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)).
+- With `OFFLOAD_EXPERTS=1` or `offload=True`, a 30B-class MoE trains on a 12 GB or 24 GB card ([`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md)).
+- Resident training stores the expert absmax double-quantized by default, the way bitsandbytes' `quantize_4bit(compress_statistics=True)` does. That is 3.94x smaller, and lossy against fp32. Set `E4B_ABSMAX_DQ=0`, or pass `enable_fast_train(..., absmax_dq=False)`, to turn it off. Expert offload and `TRAIN_ARENA` keep the fp32 absmax. `enable_batched_train` and the residency and NVMe engines refuse a compressed model with `AbsmaxCompressedError`.
 - Environment: Linux, NVIDIA CUDA, torch>=2.2, bitsandbytes>=0.43, transformers>=5.0; CI tests Python 3.11. `[fast]` installs grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), which needs Triton (Linux-only) on an sm_80-or-newer GPU.
 
 ## Limitations
 
-- A run that is killed loses everything after its last best adapter, unless it was started with `SAVE_EVERY=N`. That writes `OUT/resume.pt` every N steps, and the same command with `RESUME_FROM=./out/resume.pt` goes on from it. Every setting, the data and the base model must be the same; it refuses otherwise and names what differs. It holds the optimizer state, so it is about three times the adapter's size or more; it is not an adapter and nothing serves it.
-- `TRAIN_ROUTER=1` writes the router weights to `adapter_<tag>.extra.pt` beside `adapter_<tag>.pt`, which then also holds their digest. `python -m experts4bit_qlora.infer` loads both and refuses a missing or foreign router file; the server refuses such an adapter. Through 0.60.0 the trained router was not saved at all, so such an adapter runs with the original router.
-- `enable_fast_train` returns `0` rather than raising when `nf4_qlora` is missing; `dgrad=True` on a kernel cut older than grouped-nf4-gemm 0.7.0 is turned off with a `RuntimeWarning`. Assert the count.
-- `train.main()` does not enable the fast path for you ([`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)).
-- The fused path changes the expert summation order (opt-in on purpose) and its model-level accuracy is measured, not assumed (`engines/fast.py` docstring).
-- `enable_batched_train` wins only a toy microbench; at Qwen3-30B width it gives no speed-up and the highest peak memory (`engines/batched.py`, `e4b.train.fast-train-dgrad`) — width-dependent: on tp1 it is the faster of the two paths measured at Granite-3B width (`e4b.train.parity.tp1.granite.batched.2026-09-05`). It and `enable_fast_train` are mutually exclusive on a module.
-- **What to check on a batched arm — engagement, not the count.** `enable_batched_train` falls back to the reference forward per call whenever the padded gather exceeds `_PAD_WASTE_LIMIT` (`engines/batched.py`), so its return value stays positive while some layers run the per-expert loop on some steps. In the code tp1 measured (0.35.0) that fallback was silent and uncounted, and three batched arms are **VOID** on exactly this — OLMoE, Qwen3 and Gemma-4 (`e4b.train.parity.tp1.olmoe.batched.2026-09-05`, `…qwen3.batched…`, `…gemma4.batched…`; on 9 of Gemma-4's 60 steps no layer reached the kernel) — while Mixtral's 8-expert and Granite's 40-expert shapes engaged everywhere. As of 0.35.1 the fallback is counted: read `batched_fallback_stats(model)` after a step (#402; those VOID rows are why it exists) and require at least two kernel calls per patched layer per step; a VOID row carries no parity number, however its loss curve reads.
-- **A wrapper whose base breaks the stock-epilogue contract is refused, loudly.** `enable_fast`, `enable_fast_train` and `enable_batched_train` raise `EpilogueContractError` (0.35.1, #402) rather than compute `act(gate) * up` over a base that applies biases, clamps or another gating rule; DeepSeek-V4 supplies its epilogue through `_apply_gate` and is admitted, gpt-oss is the family the refusal protects.
-- **What to check on gpt-oss — the count is zero, by design.** The loader builds its experts bare (no `ExpertsLoRA`), so `enable_fast_train` and `enable_batched_train` both return `0` — REFUSED rows on tp1 (`e4b.train.parity.tp1.gptoss.fused.2026-09-05`, `.batched`). Attention-only QLoRA over the frozen experts trains (`e4b.train.parity.tp1.gptoss.attn_only.2026-09-05`). Its experts train only on two unlicensed routes: `ExpertsLoRA`'s unfused reference loop behind `E4B_GPTOSS_EXPERT_LORA=1` (graded on CPU against a transformers-matching oracle, unmeasured on hardware; the fused and batched enablers refuse it), and the kernel package's experimental `ExpertsMxfp4LoRA` ([`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md)).
-- Non-checkpointed offload training is unsupported and fails loudly; the trainer always enables gradient checkpointing.
-- gpt-oss: `ExpertsLoRA` applies its biases and clamped GLU (`_apply_gate`) on the unfused reference loop only, opt-in through `E4B_GPTOSS_EXPERT_LORA=1`; no fused path applies the biases.
-- The registered training speed-up claim is retired: restated against a current baseline, roughly half of it is upstream's own fused loop (`e4b.retired.13.47x-training-speedup`, retired; [`../STATUS.md`](../STATUS.md), "What changed").
-- **The Unsloth head-to-head is one workload per box, and its 200-step curve favours Unsloth.** The 60-step position of 2026-09-05 (e4b faster per step than Unsloth 2026.9.2, at lower peak VRAM and energy, comparable held-out loss) is never quoted without the 200-step row (`e4b.train.h2h.unsloth.qwen3.5090.2026-09-05.curve-n200`: Unsloth's held-out loss lower at the end of the curve). The lower peak memory was true of the September set-up. At matched work, every TC1 field-recipe reading since has Unsloth 2026.9.14 peaking lower; with each framework at its own native-best settings, e4b peaked 0.26 GB lower (24.58 against 24.84 GB, `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.native-vs-native`). ≈86 tokens per step at batch 1 on a resident 30B MoE; a larger-batch, longer-sequence workload is the separate tp4 field-recipe position (below); the candidate causes of the separation are not established. The other families are now measured on one box (tp2/P40, 2026-09-06, above) and are statuses, not one number: two positions against Unsloth 2026.9.2 (Qwen3 1.457, e4b faster; Mixtral 0.361, Unsloth faster resident at 29.163 GB against e4b's expert-offload 3.223 GB — the designs are named wherever that ratio is quoted), a VOID, a HARNESS_ERROR, and refusals on both sides for gpt-oss; no cross-family ratio and nothing licensed.
-- **Attention q/k/v/o by STRUCTURE, not family name.** `add_attention_lora` and `quantize_attention_projections_4bit` share `detect_attention_projections`: `q_proj`/`k_proj`/`o_proj` must be supported linears; `v_proj` may be a supported linear or absent/`None` (Gemma-4 `attention_k_eq_v` layers). The expected count is `len(candidates)`, never `4 * n_layers`. A layer lacking `k_proj` is refused; a bias-carrying projection is refused (gpt-oss). This rule fixed the count check that killed tp2/P40's arms (#412 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/412>), and the arms have run since (P56, tp4, P67). The Gemma-4 attention-4-bit *configuration* is supported since lane P67 (2026-09-24), under the family's measured floor band rather than tp1's constant band (#713 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/713>).
+- **A killed run loses everything after its last best adapter**, unless you started it with `SAVE_EVERY=N`. That writes `OUT/resume.pt` every N steps. The same command with `RESUME_FROM=./out/resume.pt` continues from it. Every setting, the data and the base model must be the same, or it refuses. The file is about three times the adapter's size or more. It is not an adapter, and nothing serves it.
+- **A trained router is saved in a second file.** `TRAIN_ROUTER=1` writes the router weights to `adapter_<tag>.extra.pt`, beside `adapter_<tag>.pt`. `python -m experts4bit_qlora.infer` loads both and refuses a missing or foreign router file. The server refuses such an adapter. Through 0.60.0 the trained router was not saved at all, so such an adapter runs with the original router.
+- **The fused path sums the experts in a different order.** That is why it is opt-in. Its accuracy on whole models is measured, not assumed.
+- **`enable_batched_train` depends on the model's width.** At Qwen3-30B width it gives no speed-up and the highest peak memory. At Granite-3B width it was the faster of the two paths measured. It cannot share a module with `enable_fast_train`.
+- **With `enable_batched_train`, check that the kernel really runs.** It falls back to the reference forward, per call, whenever the padded gather exceeds `_PAD_WASTE_LIMIT`. Its return value stays positive while some layers still run the per-expert loop. Since 0.35.1 you can read `batched_fallback_stats(model)` after a step. Require at least two kernel calls per patched layer per step.
+- **A base with its own gating rule is refused.** `enable_fast`, `enable_fast_train` and `enable_batched_train` raise `EpilogueContractError` when the base applies biases, clamps or another gating rule. This protects gpt-oss. DeepSeek-V4 is accepted.
+- **gpt-oss experts do not train on the fast paths.** The loader builds them without `ExpertsLoRA`, so `enable_fast_train` and `enable_batched_train` both return `0`. Attention-only QLoRA over the frozen experts works. Two routes train the experts, and neither counts as supported: the unfused reference loop behind `E4B_GPTOSS_EXPERT_LORA=1`, not measured on hardware, and the experimental `ExpertsMxfp4LoRA` ([`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md)).
+- **Offload training needs gradient checkpointing.** Without it, training fails with an error. The trainer always turns it on.
+- **Attention adapters go by structure, not by family name.** `q_proj`, `k_proj` and `o_proj` must be supported linear layers, and `v_proj` may be absent. A layer without `k_proj` is refused. So is a projection that carries a bias, as in gpt-oss.
+- **The Unsloth head-to-head is one workload per machine, and its 200-step curve favours Unsloth.** See Measured result.
 
 ## Related
 
@@ -772,11 +810,18 @@ Register: [`../claims.json`](../claims.json); all of these are **measured** with
 # How can I run a Mixture-of-Experts model larger than my GPU's VRAM?
 <!-- summary: Choose a residency path by workload and by the memory tier that ran out: pinned-host expert streaming, dense offload, profiled hot residency, or an NVMe arena. -->
 
-**This is the decision page**: choose by workload and by the memory tier that ran out. Model-level integration — the loaders and the `experts4bit-qlora` engines that bind pinned host RAM or an NVMe arena to a real model — is [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md); the arena bake, reader and tier primitives themselves are the kernel package's page, stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
+Most of a Mixture-of-Experts (MoE) model is experts, and each token uses only a few of them. So the whole model does not have to sit on the card. This page helps you choose where the rest goes.
 
-Start from what ran out. If the 4-bit experts exceed VRAM, `load_moe_4bit_streaming(..., offload=True)` homes them in pinned host RAM and streams one layer at a time; if the dense side does not fit, `enable_dense_offload`; if the experts do not fit host RAM either, an NVMe arena; if you have spare VRAM to trade at serve time, `enable_pipelined_residency` with hot sets chosen from a routing profile.
+Start from what ran out:
 
-Four things to hold before choosing. **Fitting is not a speed claim.** **Layer-granular host streaming is the capacity floor** — it is what makes the model run at all. **Profiled or paged residency is the serving-performance path.** **Absolute throughput is host-specific**: only ratios travel between hosts (claim `e4b.host.ratios-travel-absolutes-do-not`).
+- **The 4-bit experts do not fit in VRAM.** Load with `load_moe_4bit_streaming(..., offload=True)`. The experts stay in pinned host RAM and go to the card one layer at a time.
+- **The dense side does not fit.** The dense side is the rest of the model: attention and embeddings. Add `enable_dense_offload`.
+- **The experts do not fit in host RAM either.** Keep them in an NVMe arena, which is the expert weights written to a drive.
+- **You are serving and have VRAM to spare.** Keep the most used experts on the card with `enable_pipelined_residency`.
+
+Fitting is not a speed claim. Host streaming is what makes the model run at all. Profiled or paged residency is the path for serving speed. Absolute speed is specific to the machine; only ratios carry over.
+
+To wire a path into a real model, see [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md). For the arena format and its reader, see the kernel package's stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
 
 ## First choose the workload
 
@@ -785,12 +830,12 @@ Four things to hold before choosing. **Fitting is not a speed claim.** **Layer-g
 | QLoRA training | pinned-host 4-bit expert streaming (`offload=True`; `OFFLOAD_EXPERTS=1` in the trainer) | NVMe training residency (`enable_nvme_train_residency`) when host RAM also runs out |
 | Serving / generation | streaming, or profiled residency (`hot_sets_from_profile` + `enable_pipelined_residency`) | the NVMe arena (`enable_nvme_residency`, `enable_mxfp4_nvme_residency`) when the expert store exceeds host RAM |
 
-## What fits, from the register
+## What fits
 
-Training and serving are different workloads measured on different hardware; the two examples below share nothing but the register, and neither implies a throughput.
+Two measured examples. Both show that the model fits, not how fast it runs.
 
-- **Training** — claim `e4b.train.frontier.qwen3.a2000-12gb.2026-10-02` (measured): with `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B trains TC1's matched set (fp32 adapters) at micro-batch 1 × accum 8 at 10.463 GB peak allocated on an RTX A2000 12 GB (one draw; micro-batch 2 ran out of memory on that shared card). An older 5-step reading, `e4b.offload.fits-30b-class` (7.16 GB, and 8.47 GB for Gemma-4-26B-A4B), was not reproduced. Fit, not speed.
-- **Serving** — claim `e4b.serve.deepseek-v4` (measured): DeepSeek-V4-Flash, 284B parameters, loads in about 10 s at 8.74 GiB peak VRAM and generates with its 147 GB expert arena served from disk. Fit, not speed: that path's decode rate is a property of the host link and is not quoted here.
+- **Training.** With `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B trained with fp32 adapters on an RTX A2000 12 GB at micro-batch 1 × accum 8. Peak allocated GPU memory was 10.463 GB in one run. Micro-batch 2 ran out of memory on that shared card.
+- **Serving.** DeepSeek-V4-Flash, with 284B parameters, loads in about 10 s at 8.74 GiB peak VRAM. Its 147 GB expert arena is served from disk.
 
 ```text
 VRAM overflow
@@ -810,11 +855,13 @@ Host-RAM overflow
 
 ## Why it happens
 
-A MoE's weights are mostly experts, and each token touches only its top-k of them, so the whole model never has to be resident: the dense side plus one layer's experts is enough for a forward, and at decode only the routed rows are needed. What ran out decides where the rest lives — pinned host RAM across PCIe, or an on-disk arena read at the device link — and frozen 4-bit storage keeps the bytes that move small.
+A MoE's weights are mostly experts, and each token uses only its top-k of them. For a forward pass, the card needs the dense side plus one layer's experts. At decode it needs only the experts each token is routed to.
+
+Everything else can wait in pinned host RAM or in an arena on disk. Frozen 4-bit storage keeps the bytes that have to move small.
 
 ## Which project solves it
 
-**experts4bit-qlora** decides which expert bytes are where: the streaming loader with `offload=True`, `enable_dense_offload` for the non-expert weights, `hot_sets_from_profile` for choosing resident experts, `enable_pipelined_residency` for the serve-time hot/cold split, and the `enable_nvme_*` engines. **grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) supplies the fused grouped GEMM the pipelined engine runs on and the arena reader and tier the NVMe engines bind to; `[fast]` is the seam.
+**experts4bit-qlora** decides where the expert weights live. **grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) supplies the kernels and the arena reader that these paths run on. The `[fast]` extra installs it.
 
 | what ran out | call | needs |
 |---|---|---|
@@ -849,31 +896,37 @@ model.eval()
 # do NOT call model.to("cuda"): the experts live in pinned host RAM by design
 ```
 
-Or from the CLI: `MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 BENCH_TOKENS=128 python -m experts4bit_qlora.infer` (without `MODEL`, `infer` loads `allenai/OLMoE-1B-7B-0924`). Dense side too large too? `enable_dense_offload(model, "cuda")` composes with it.
+Or from the command line: `MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 BENCH_TOKENS=128 python -m experts4bit_qlora.infer`. Without `MODEL`, `infer` loads `allenai/OLMoE-1B-7B-0924`.
+
+If the dense side is too large as well, add `enable_dense_offload(model, "cuda")`.
 
 ## Expected result
 
-`verify_moe_4bit(model, strict=True)` returns without raising, and `torch.cuda.max_memory_allocated()` during a forward stays near one layer's experts plus the dense side rather than the whole model. `enable_dense_offload` returns a non-empty list of per-layer handles, described by `dense_offload_report(handles)`; its `all_pinned` covers host-resident layers only, and is `None` when every dense home is served from disk. Every `enable_*` returns a count or a non-empty handle list, or raises — assert it.
+- `verify_moe_4bit(model, strict=True)` returns without an error.
+- During a forward pass, `torch.cuda.max_memory_allocated()` stays near one layer's experts plus the dense side, not the whole model.
+- `enable_dense_offload` returns a non-empty list of handles, and `dense_offload_report(handles)` describes them.
+- Every `enable_*` call returns a count or a non-empty list of handles, or raises. Check what it returns.
 
 ## Supported scope
 
-- Families: those of the loader ([`bitsandbytes-moe-load-in-4bit-still-ooms.md`](bitsandbytes-moe-load-in-4bit-still-ooms.md)). Offload identity is tested on nf4 / int8 / bf16; fp4 / fp8 / fp16 ride the same code path ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)).
-- Offload training requires gradient checkpointing (either kind); the shipped trainer always enables it. Attach offload or NVMe engines before `enable_fast_train`.
+- Model families: the same as the loader ([`bitsandbytes-moe-load-in-4bit-still-ooms.md`](bitsandbytes-moe-load-in-4bit-still-ooms.md)).
+- Offload is tested with nf4, int8 and bf16 storage. fp4, fp8 and fp16 use the same code path ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)).
+- Training with offload needs gradient checkpointing. The shipped trainer always turns it on. Attach offload or NVMe engines before `enable_fast_train`.
 - Environment: Linux, NVIDIA CUDA, torch>=2.2, bitsandbytes>=0.43, transformers>=5.0; CI tests Python 3.11. Residency engines need grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), with Triton (Linux-only) on an sm_80-or-newer GPU.
 
 ## Limitations
 
-- Bulk layer-granular offload is PCIe-bound for decode at 26–30B scale; the v0 decode grid in [`../INFERENCE.md`](../INFERENCE.md) is **superseded** for decode by the pipelined and paged engines (claim `e4b.retired.inference-md-decode-grid`).
-- Pick hot sets from a routing histogram (`E4B_EXPERT_PROFILE`, `hot_sets_from_profile`), never by index: an index-ordered set is a uniform random draw. The gain is a property of the host link and did not replicate on a fat-PCIe box ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
-- `enable_pipelined_residency` accepts the `ExpertsLoRA` wrapper the loader installs and patches its base. The patch runs only while the wrapper delegates to the base (eval mode, `no_grad`, an adapter that provably contributes nothing — an untrained `B`); with a trained adapter it installs, never runs, and warns, which is why `experts4bit_qlora.serve` treats residency and trained adapters as mutually exclusive. Assert the count and check the served path ([`../CHOOSING.md`](../CHOOSING.md), [`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
-- `enable_hot_residency` is deprecated in favour of `enable_pipelined_residency`.
-- Absolutes are host-specific; only ratios travel (claim `e4b.host.ratios-travel-absolutes-do-not`).
+- Offloading whole layers is slow for decode at 26–30B scale, because every layer crosses PCIe. For serving, use the pipelined or paged engines.
+- Choose the experts that stay on the card from a routing profile (`E4B_EXPERT_PROFILE`, `hot_sets_from_profile`), never by index. The gain depends on the host link, and one machine with a fast link showed none ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
+- `enable_pipelined_residency` runs only in eval mode under `no_grad`, with an untrained adapter. With a trained adapter it installs and warns but never runs, so a positive count is not enough: check the served path. `experts4bit_qlora.serve` treats residency and trained adapters as mutually exclusive ([`../CHOOSING.md`](../CHOOSING.md)).
+- `enable_hot_residency` is deprecated. Use `enable_pipelined_residency`.
+- A speed measured on one machine does not carry over to another. Only ratios do.
 
 ## Use this page when…
 
-- **you are choosing** a path by workload and by the memory tier that ran out — this page, the decision/router page.
-- **you are wiring a model** — `load_moe_4bit_streaming(..., offload=True)`, the arena loader (`arena=`, `arena_train=True`), `enable_nvme_residency` / `enable_mxfp4_nvme_residency` / `enable_nvme_train_residency` — [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md), the model-level integration page.
-- **you are baking, reading or sizing the tier itself** — `nvme_bake_nf4`, `bake_expert_tensors`, the reader, `ColdTier`, `capacity_for_bytes` — the kernel package's stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
+- **You are choosing a path** by workload and by the memory that ran out: this page.
+- **You are wiring a model**: [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md).
+- **You are baking, reading or sizing the arena itself**: the kernel package's stream-moe-experts-from-host-or-nvme.md <https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md>.
 
 ## Related
 
@@ -896,7 +949,12 @@ Register: [`../claims.json`](../claims.json).
 # How do I serve a large MoE on a consumer GPU (RTX 5090 class)?
 <!-- summary: The paged decode runner with experts on grouped-nf4-gemm's kernels is the measured serving path on one RTX 5090-class GPU; the HTTP shim is a separate reference-path deployment. -->
 
-Load the experts in 4-bit with `experts4bit-qlora`. Two serving surfaces exist and they are not the same path. The **measured decode path** is the paged runner (`PagedModelRunner`: paged fp8 KV cache and paged attention) with the experts on `grouped-nf4-gemm`'s kernels — NF4 experts on the grouped GEMM (`enable_fast(model)` is the library entry point for that kernel; the harness attaches it through its residency engines), int4-b32 experts through `enable_serve_experts_int4` — driven by the in-tree bench harness `bench/hybrid-g9/step_decomp.py`, which produced the throughput and parity claims on this page. The **HTTP shim** (`python -m experts4bit_qlora.serve`) is a reference-path deployment: it loads with `load_moe_4bit_streaming` (experts streamed from pinned host RAM by default), runs stock `model.generate`, hot-swaps per-expert LoRA adapters per request, and attaches a kernel-backed engine only under `E4B_RESIDENCY=pipelined`; it does not use the paged runner or `enable_fast`. The serving levers — NF4 experts, int4-b32 experts, calibrated int4 attention, fused glue rounds, the router epilogue and the paged fp8 KV cache — are opt-in, licensed per family by a registered quality gate, and measured per family under one protocol in [`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md). Every serving number in the register was measured on one rented RTX 5090 class; no smaller card carries a serving claim.
+Load the experts in 4-bit with `experts4bit-qlora`. Then choose how to serve. These paths are not the same:
+
+- **The measured decode path** is the paged runner, `PagedModelRunner`. It uses a paged fp8 KV cache and paged attention, with the experts on `grouped-nf4-gemm`'s kernels. The bench harness `bench/hybrid-g9/step_decomp.py` drives it and produced the measured results.
+- **The HTTP shim**, `python -m experts4bit_qlora.serve`, is a reference deployment. It does not use the paged runner or `enable_fast`.
+
+The serving options are opt-in: NF4 experts on the grouped GEMM, int4 experts, calibrated int4 attention, fused glue, the router epilogue and the paged fp8 KV cache. Each one is accepted for a model family only when it passes that family's quality gate. The measurements per family, all under one protocol, are in [`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md).
 
 ## Choose the surface you need
 
@@ -914,11 +972,25 @@ Load the experts in 4-bit with `experts4bit-qlora`. Two serving surfaces exist a
 
 ## Why it happens
 
-Single-stream decode is bandwidth-bound: each token reads the routed experts plus the unquantised attention and output head. Which 4-bit path the experts take decides how many bytes and launches that costs. The reference per-expert path — and bitsandbytes' dequantize-then-matmul route, which is what releases before 0.50.0 and any unsupported cell use — decodes NF4 to bf16 and reads it again, several launches per active expert. bitsandbytes ≥ 0.50.0 CUDA inference can consume packed 4-bit weights directly for a supported ordinary 2-D matrix, but that is a per-`Linear` contract; a routed MoE stack — many expert matrices, variable group sizes, one launch — is a separate contract, and it is the one `grouped-nf4-gemm` supplies ([`../BITSANDBYTES.md`](../BITSANDBYTES.md)). Fusing the decode into the grouped GEMM removes the round trip; quantising attention and the KV cache removes more bytes; folding norm, residual, rotary and router glue removes launches.
+Single-stream decode is bandwidth-bound. Each token reads the routed experts plus the unquantised attention and output head. The 4-bit path that the experts take decides how many bytes and launches this costs.
+
+The reference per-expert path decodes NF4 to bf16 and reads it again. That takes several launches per active expert.
+
+bitsandbytes ≥ 0.50.0 CUDA inference can consume packed 4-bit weights directly for a supported ordinary 2-D matrix, but that is a per-`Linear` contract; a routed MoE stack — many expert matrices, variable group sizes, one launch — is a separate contract, and it is the one `grouped-nf4-gemm` supplies ([`../BITSANDBYTES.md`](../BITSANDBYTES.md)).
+
+Three changes make decode cheaper:
+
+- Fusing the decode into the grouped GEMM removes the round trip through bf16.
+- Quantising attention and the KV cache removes more bytes.
+- Folding the norm, residual, rotary and router glue removes launches.
 
 ## Which project solves it
 
-**grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the kernels: the grouped NF4 GEMM (`nf4_grouped.gemm_4bit_grouped`), the int4-b32 GEMV and its GPTQ-style packer, the MXFP4 GEMM/GEMV (`mxfp4_grouped`), FP8 paged attention (`fp8_paged_attn`), and the decode glue (`rmsnorm_rows`, `rope_heads`, the router epilogue). **experts4bit-qlora** owns the engine and the serving surface: `enable_fast`, the int4 expert store (`engines/int4_experts.py`), calibrated int4 attention (`engines/int4_attn_calib.py`), the folds (`engines/glue_fuse.py`, `glue_r2.py`, `router_epilogue.py`), the fp8 paged KV and paged attention (`engines/fp8_paged_kv.py`, `paged_attention.py`, `PagedModelRunner`), and `experts4bit_qlora.serve`. `[fast]` is the seam.
+**grouped-nf4-gemm** (GitHub <https://github.com/pjordanandrsn/grouped-nf4-gemm>, PyPI <https://pypi.org/project/grouped-nf4-gemm/>) owns the kernels: the grouped NF4 GEMM, the int4-b32 GEMV and its GPTQ-style packer, the MXFP4 GEMM/GEMV, FP8 paged attention and the decode glue.
+
+**experts4bit-qlora** owns the engines and the serving surface. The `[fast]` extra installs the kernel package.
+
+Each serving option has an entry point, and some have a flag:
 
 | lever | entry point | flag read by the package |
 |---|---|---|
@@ -931,7 +1003,7 @@ Single-stream decode is bandwidth-bound: each token reads the routed experts plu
 | router epilogue | `engines.router_epilogue.fuse_router_epilogue` | `E4B_FUSE_ROUTER_EPI=1` |
 | paged fp8 KV cache | `engines.fp8_paged_kv` + `engines.paged_attention` | — |
 
-`python -m experts4bit_qlora.serve_paged` reads these flags and the int4 levers (`E4B_SERVE_EXP_INT4`, …), and `/health` shows what each one patched ([`../SERVING.md`](../SERVING.md)). The FastAPI shim and `infer` read none of them. In code, call `engines.int4_experts.enable_serve_experts_int4(model, source_dir)`.
+`python -m experts4bit_qlora.serve_paged` reads these flags and the int4 flags (`E4B_SERVE_EXP_INT4`, …). Its `/health` shows what each one patched ([`../SERVING.md`](../SERVING.md)). The HTTP shim and `infer` read none of them. To enable the int4 experts in code, call `engines.int4_experts.enable_serve_experts_int4(model, source_dir)`.
 
 ## Install
 
@@ -959,9 +1031,13 @@ n = enable_fast(model)
 assert n > 0, "no eligible expert module was patched (0 never means a missing kernel)"
 ```
 
+Call `model.eval()` before `enable_fast`. In training mode the patched modules take the reference path.
+
 ### HTTP: launch the reference service
 
-Install `[serve]` above and use an existing adapter file produced by training. The HTTP shim is a separate surface. It loads the model itself (`load_moe_4bit_streaming`, experts streamed from pinned host RAM by default), runs stock `model.generate` on the reference expert path with adapters hot-swapped per request, and does not call `enable_fast` or the paged runner; only `E4B_RESIDENCY=pipelined` attaches a kernel-backed engine ([`../SERVING.md`](../SERVING.md)).
+Install `[serve]` as shown above. You also need an adapter file produced by training.
+
+The shim loads the model itself with `load_moe_4bit_streaming`. By default it streams the experts from pinned host RAM. It runs stock `model.generate` on the reference expert path and swaps LoRA adapters per request. Only `E4B_RESIDENCY=pipelined` attaches a kernel-backed engine ([`../SERVING.md`](../SERVING.md)).
 
 ```bash
 # HTTP: localhost only by default; E4B_TOKEN + E4B_HOST=0.0.0.0 to expose it
@@ -971,26 +1047,44 @@ curl -s localhost:8777/generate -H 'content-type: application/json' \
      -d '{"prompt": "### Instruction:\nSay hi.\n\n### Response:\n", "adapter": "alpaca"}'
 ```
 
-### Measured decode: follow the recorded arm
+### Measured decode: follow the recorded configuration
 
-Use the [bo7 receipt](../../bench/hybrid-g9/throughput-20260904/bo7/README.md) to identify the model, commits, pack and arm configuration, then inspect the [in-tree harness](../../bench/hybrid-g9/step_decomp.py). Its paged runner, calibration and residency configuration must match the arm being compared. Setting fusion flags on the HTTP launch does not reproduce that arm: the shim does not read those flags or use the paged runner. The lever table above names which surface consumes each control.
+Start from the [benchmark record](../../bench/hybrid-g9/throughput-20260904/bo7/README.md). It names the model, the commits, the calibration pack and the configuration of each run. Then read the [bench harness](../../bench/hybrid-g9/step_decomp.py). Your paged runner, calibration and residency settings must match the run you compare with.
+
+Setting fusion flags on the HTTP launch does not reproduce a measured run. The shim does not read those flags and does not use the paged runner.
 
 ## Expected result
 
-`enable_fast` returns the number of expert modules patched (one per MoE layer); a missing `grouped-nf4-gemm` is not reported there — it raises `ImportError` at the first forward that reaches the fused path, which is why the example checks `fast_available()` first. From the shim: `GET /health` returns status, adapters, queue depth and GPU memory without blocking behind a generation; `POST /generate` returns `{text, adapter, tokens, tok_per_s, swap_ms, stopped}` or SSE events with `stream: true`; `/v1/completions` and `/v1/models` are OpenAI-compatible ([`../SERVING.md`](../SERVING.md)).
+- `enable_fast` returns the number of expert modules it patched, one per MoE layer.
+- `enable_fast` does not report a missing `grouped-nf4-gemm`. The first forward pass that reaches the fused path raises `ImportError`. So check `fast_available()` first, as the example does.
+- From the shim, `GET /health` returns status, adapters, queue depth and GPU memory. It does not block behind a generation.
+- `POST /generate` returns `{text, adapter, tokens, tok_per_s, swap_ms, stopped}`, or SSE events with `stream: true`.
+- `/v1/completions` and `/v1/models` are OpenAI-compatible ([`../SERVING.md`](../SERVING.md)).
 
 ## Supported scope
 
-Six families measured under one protocol on a rented RTX 5090 class: Qwen3-30B-A3B, OLMoE-1B-7B, Granite-3.1-3B-A800M, gpt-oss-20b, Gemma-4-26B-A4B and Mixtral-8x7B-Instruct. The position per family is the one [`../STATUS.md`](../STATUS.md) states from the 2026-09-05 throughput census (bo7, [`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md)), every ratio against that family's own NF4 arm on the same box: **Qwen3** — the streamed 64k-token GPTQ-calibrated int4 experts + C4-calibrated int4 attention + round-1/2 folds + router epilogue + decode glue, the one stack licensed on both texts (`e4b.serve.buildout.bo6c.qwen3.all-calibexp-streamed-64k.k8.2026-09-05`; `e4b.serve.census.bo7.qwen3.b1.5090.2026-09-05` / `e4b.serve.census.bo7.qwen3.b16.5090.2026-09-05`); **OLMoE and Mixtral** — NF4, because nothing above it carries a licence on the register (their calibrated and int4 stacks are measured, not licensed: the calibrated attention is refused on OLMoE and Mixtral's int4 stacks fail their second text; `e4b.serve.census.bo7.olmoe.b1.5090.2026-09-05`, `e4b.serve.census.bo7.mixtral.b1.5090.2026-09-05` and the `.b16` rows); **Gemma-4** — the exact round-1 norm fold + router epilogue on NF4 experts (`r1epi`), with the caveat that no K8 instrument exists for this family, so nothing on it is a K8 licence (`e4b.serve.census.bo7.gemma4.b1.5090.2026-09-05` / `.b16`); **Granite** — NF4 experts + round-1/2 folds + router epilogue (`r12epi`), licensed by its K8 reading (`e4b.serve.census.bo7.granite.b1.5090.2026-09-05` / `.b16`, licensed by `e4b.serve.buildout.granite.b1.5090.2026-09-04`); **gpt-oss** — its NF4 reference arm with the exact folds, the quality gate open for want of a raw-text instrument (`e4b.serve.census.bo7.gptoss.b1.5090.2026-09-05` / `.b16`). Environment: Linux, NVIDIA CUDA sm_80 or newer, grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), Triton (Linux-only); CI tests Python 3.11.
+Six model families were measured under one protocol on a rented RTX 5090-class card: Qwen3-30B-A3B, OLMoE-1B-7B, Granite-3.1-3B-A800M, gpt-oss-20b, Gemma-4-26B-A4B and Mixtral-8x7B-Instruct.
+
+This is where each family stands after the 2026-09-05 throughput benchmark ([`../STATUS.md`](../STATUS.md), [`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md)). Every ratio there is against the same family's NF4 run on the same machine.
+
+- **Qwen3:** int4 experts with streamed 64k-token GPTQ calibration, C4-calibrated int4 attention, the round-1 and round-2 glue folds, the router epilogue and the decode glue. It is the one stack accepted on both test texts.
+- **OLMoE and Mixtral:** NF4 experts. Their calibrated and int4 stacks were measured, but none is accepted. Calibrated attention is refused on OLMoE, and Mixtral's int4 stacks fail their second text.
+- **Gemma-4:** NF4 experts with the exact round-1 norm fold and the router epilogue. The K8 quality gate (`experts4bit_qlora.k8_gate`) has no test for this family, so nothing on it has passed K8.
+- **Granite:** NF4 experts with the round-1 and round-2 glue folds and the router epilogue. This stack is accepted by its K8 reading.
+- **gpt-oss:** NF4 experts with the exact folds. Its quality test has no verdict yet, for lack of a raw-text test.
+
+Environment: Linux, NVIDIA CUDA sm_80 or newer, grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), Triton (Linux-only); CI tests Python 3.11.
 
 ## Limitations
 
-- Not a vLLM replacement. The current same-box **head-to-head** (lane P58, 2026-09-22, one RTX 5090, identical prompt token ids, decode-vs-decode; claims `e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b1.5090.2026-09-22` and `e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b16.5090.2026-09-22`, measured, [`bench/p58/RESULTS-p58.md`](../../bench/p58/RESULTS-p58.md)): vLLM 0.30.0 serving Qwen's GPTQ-Int4 checkpoint via Marlin decodes 1.087× faster than this package's current int4 stack at B=1 (260.3 vs 239.4 tok/s) and 1.396× at B=16 (1925.6 vs 1379.2), and 2.562× / 3.980× faster than the same box's NF4 control. Bounded to graph decode at B=1 and B=16 on one box and prompt set; vLLM's number includes its serving loop and this package's does not, so the engine advantage is understated; quality is quoted, never equated. History: lane p37 (2026-09-05, `e4b.serve.h2h.vllm-0.28.0.qwen3.5090.2026-09-05`) measured vLLM 0.28.0 at 2.52× / 4.06× this package's NF4 control; its licensed arms were void there because that box's streamed calibration produced a different pack (11522/766), which failed the registered gate on C4 validation (`e4b.serve.h2h.vllm-0.28.0.qwen3.5090.2026-09-05.gate`). Lane P55x (2026-09-22) later found the recipe byte-reproducible across boxes (`e4b.serve.p55x.qwen3.pack-reproduces-crossbox.2026-09-22`), so that pack was an outlier. The 2026-09-03 comparison (`e4b.serve.h2h.vllm.same-box`, superseded) is older history.
-- **Granite's int4-expert row is retracted** ([`../STATUS.md`](../STATUS.md), "What changed"): those experts fail the registered K8 budget (`experts4bit_qlora.k8_gate`; the `e4b.serve.tp.granite.*` claims' notes carry the numbers); the licensed Granite stack keeps NF4 experts (`e4b.serve.census.bo7.granite.b1.5090.2026-09-05`).
-- Gemma-4 has no parity reference at 512-token resolution (#359 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/359>) and fails to load on some rented hosts (#344 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/344>). gpt-oss raw-text perplexity cannot rank arms, and a uniform int4 grid cannot hold its MXFP4 experts.
-- Calibrated int4 attention is a Qwen-specific win, refused on quality elsewhere (notes on `e4b.serve.b1.qwen3-30b.int4attn-calib.5090`).
-- A parity delta is read against a per-model routing-flip floor, never against zero ([`../SERVING-PARITY.md`](../SERVING-PARITY.md)).
-- The HTTP shim is a single-flight, batch-1 availability deployment on the reference expert path, with no `/v1/chat/completions`.
+- Not a vLLM replacement. In a head-to-head on one RTX 5090 on 2026-09-22, with identical prompt token ids and decode against decode ([`bench/p58/RESULTS-p58.md`](../../bench/p58/RESULTS-p58.md)), vLLM 0.30.0 serving Qwen's GPTQ-Int4 checkpoint via Marlin decoded 1.087× faster than this package's current int4 stack at B=1 (260.3 vs 239.4 tok/s) and 1.396× faster at B=16 (1925.6 vs 1379.2). It was 2.562× and 3.980× faster than the NF4 control on the same machine. This covers graph decode at B=1 and B=16, on one machine and one prompt set. vLLM's number includes its serving loop and this package's does not, so vLLM's engine advantage is understated.
+- Every serving number was measured on one rented RTX 5090-class card. No smaller card has a serving result. The decode numbers are not measurements of the HTTP shim.
+- Granite's int4 experts do not pass the K8 quality gate. The accepted Granite stack keeps NF4 experts.
+- Gemma-4 has no parity reference at 512-token resolution (#359 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/359>). Gemma-4-26B-A4B failed to load on 2 of 6 rented hosts in September 2026, after the experts quantised. It has not been reproduced on the current loader (#344 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/344>).
+- For gpt-oss, raw-text perplexity cannot rank configurations. A uniform int4 grid cannot hold its MXFP4 experts.
+- Calibrated int4 attention is a Qwen-specific win. Elsewhere it is refused on quality.
+- Read a parity difference against the model's routing-flip floor, never against zero ([`../SERVING-PARITY.md`](../SERVING-PARITY.md)).
+- The HTTP shim is an availability deployment. It runs one generation at a time, at batch size 1. It has no `/v1/chat/completions`.
 
 ## Related
 

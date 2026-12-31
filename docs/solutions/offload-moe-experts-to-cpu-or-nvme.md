@@ -1,9 +1,14 @@
 # How do I offload MoE experts to host RAM, or serve and train them from an NVMe arena?
 <!-- summary: Bind pinned host RAM or a baked NVMe arena to a real model with the streaming loader and the nvme_residency, mxfp4_nvme_residency and nvme_train_residency engines. -->
 
-**This is the model-level integration page**: the loaders and the `experts4bit-qlora` engines that bind pinned host RAM or an NVMe arena to a real model. Choosing a path by workload and by the memory tier that ran out is [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md), the decision/router page; the arena bake, reader and tier primitives themselves are the kernel package's page, [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
+This page shows how to offload the experts of a Mixture-of-Experts (MoE) model when they do not fit on the GPU. You have two places to keep them:
 
-For host RAM, `load_moe_4bit_streaming(..., offload=True)` pins each layer's frozen 4-bit experts in CPU RAM and streams one layer to the GPU at a time. When the experts do not fit host RAM either, bake them into an arena with `grouped-nf4-gemm` and bind it with `enable_nvme_residency` or `enable_mxfp4_nvme_residency` (serving) or `enable_nvme_train_residency` (training): cold rows are read from NVMe on demand while a pinned-DRAM hot tier of `hot_rows` absorbs repeats.
+- **Pinned host RAM.** Load with `load_moe_4bit_streaming(..., offload=True)`. The frozen 4-bit experts stay in CPU RAM and go to the GPU one layer at a time.
+- **An NVMe arena.** Use this when the experts do not fit in host RAM either. Bake them into an arena with `grouped-nf4-gemm`, then attach it to the model. Rows are read from the drive on demand, and `hot_rows` of them stay in pinned RAM to absorb repeats.
+
+To attach an arena, call `enable_nvme_residency` or `enable_mxfp4_nvme_residency` to serve, or `enable_nvme_train_residency` to train.
+
+This is the model-level integration page. If you are still choosing a path, start with [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md).
 
 ## Symptoms
 
@@ -13,11 +18,17 @@ For host RAM, `load_moe_4bit_streaming(..., offload=True)` pins each layer's fro
 
 ## Why it happens
 
-Layer-granular offload bounds VRAM but not host RAM: its homes are the full `[E, ...]` packed stacks for every layer at once. Top-k routing touches a small fraction of the expert set per token, so the cold tail only has to be *reachable*, not resident. An arena is a baked, expert-row-addressable file; reads are `O_DIRECT` where the platform allows, so the page cache is neither needed nor helpful and host RAM does not have to exceed the arena ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
+Layer-by-layer offload limits VRAM, but not host RAM. Host RAM still holds the packed experts of every layer at once.
+
+Each token is routed to only a small fraction of the experts. The rest have to be reachable, but they do not have to be in memory.
+
+An arena is a baked file that you can read one expert row at a time. Reads use `O_DIRECT` where the platform allows, so they do not need the page cache. Host RAM does not have to be larger than the arena ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
 
 ## Which project solves it
 
-**grouped-nf4-gemm** ([GitHub](https://github.com/pjordanandrsn/grouped-nf4-gemm), [PyPI](https://pypi.org/project/grouped-nf4-gemm/)) owns the host/NVMe primitives: the bake (`nvme_bake_nf4` re-quantises a bf16 or block-FP8 source to NF4; `nvme_arena.bake_expert_tensors` *relocates* native MXFP4 bytes verbatim), the reader, `nvme_residency.ColdTier`, and `capacity_for_bytes` for sizing `hot_rows` from measured free RAM. **experts4bit-qlora** owns binding the arena to a real model: `engines/nvme_experts.py` replaces the frozen module's forward for serving; `engines/nvme_train.py` leaves the adapter's forward alone and moves only the frozen base's *home* from pinned RAM to the arena. `[fast]` is the seam.
+**grouped-nf4-gemm** ([GitHub](https://github.com/pjordanandrsn/grouped-nf4-gemm), [PyPI](https://pypi.org/project/grouped-nf4-gemm/)) owns the host and NVMe primitives: the bake, the reader, and `capacity_for_bytes`, which sizes `hot_rows` from measured free RAM. **experts4bit-qlora** attaches the arena to a real model. The `[fast]` extra installs grouped-nf4-gemm.
+
+There are two ways to bake. `nvme_bake_nf4` re-quantises a bf16 or block-FP8 checkpoint to NF4. `nvme_arena.bake_expert_tensors` moves native MXFP4 bytes into the arena unchanged.
 
 ## Install
 
@@ -49,67 +60,46 @@ n_fast = enable_fast_train(model, dgrad=True)   # after the engine
 assert n_fast > 0
 ```
 
-Serving a native-MXFP4 arena (DeepSeek-V4) is the other side of the seam — [`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md). Serving an NF4 arena uses `enable_nvme_residency(model, ARENA, hot_sets, hot_rows=...)` on a model loaded with `arena=ARENA` and *no* `arena_train`, with one `hot_sets` entry per MoE module from `hot_sets_from_profile`.
+The example sets up training from an arena.
+
+To serve an NF4 arena instead, load with `arena=ARENA` and without `arena_train`. Then call `enable_nvme_residency(model, ARENA, hot_sets, hot_rows=...)`. Pass one `hot_sets` entry per MoE module, taken from `hot_sets_from_profile`.
+
+To serve a native-MXFP4 arena (DeepSeek-V4), see [`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md).
 
 ## Expected result
 
-`enable_nvme_train_residency` returns the number of `ExpertsLoRA` modules moved onto the arena (one per MoE layer); `arena_train_stats(model)` reports the tier afterwards. Undersized `hot_rows` is refused at attach, not many steps in. `verify_moe_4bit(model, strict=True)` still passes because the experts remain `Experts4bit` stacks. On the serving side, `enable_nvme_residency` returns the number of modules patched and refuses to stamp a partial set.
+- `enable_nvme_train_residency` returns the number of modules it moved onto the arena: one per MoE layer.
+- `arena_train_stats(model)` reports on the arena afterwards.
+- If `hot_rows` is too small, the call refuses when you attach, not many steps into training.
+- `verify_moe_4bit(model, strict=True)` still passes.
+- When you serve, `enable_nvme_residency` returns the number of modules it patched. It refuses to patch only some of them.
 
 ## Supported scope
 
-- Families in the register for this path: Qwen3-MoE, Gemma-4 and OLMoE (host-RAM ceiling receipts, `e4b.offload.arena-vs-host-ram`) and DeepSeek-V4-Flash (native MXFP4, `e4b.serve.deepseek-v4`). gpt-oss has no native-MXFP4 arena route here: `enable_mxfp4_nvme_residency` refuses its bias-carrying modules, and it has no arena-training route ([`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md)).
-- Training through either tier needs gradient checkpointing (either kind). Attach the engine before `enable_fast_train`: it compresses the expert absmax, which the engines can't read.
-- Arena formats: NF4 quantize-at-bake (four segments per expert row) and native MXFP4 relocation (six segments, fused on read). The manifest's `bake_mode` records which provenance claim the arena supports.
+- Measured model families: Qwen3-MoE, Gemma-4 and OLMoE under a host RAM limit, and DeepSeek-V4-Flash with a native MXFP4 arena. See Evidence below.
+- gpt-oss has no native-MXFP4 arena path here, because `enable_mxfp4_nvme_residency` refuses modules that carry a bias. It has no arena training path either ([`mxfp4-moe-training-and-residency.md`](mxfp4-moe-training-and-residency.md)).
+- Training with either path needs gradient checkpointing, of either kind.
+- Attach the engine before you call `enable_fast_train`.
+- There are two arena formats: NF4 quantize-at-bake and native MXFP4 relocation. The manifest's `bake_mode` records which one the arena is.
 - Environment: Linux, NVIDIA CUDA sm_80 or newer, grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), Triton (Linux-only), local NVMe or a fast block device, pinned host RAM for the hot tier; CI tests Python 3.11.
 
 ## Training with a pinned host copy
 
-These options use a uniform NF4 streaming load. Set `offload=True, pin=True`,
-enable non-reentrant gradient checkpointing, turn off the KV cache and call
-`enable_fast_train(model, dgrad=True, absmax_dq=False)` before applying the
-contexts. Complete forward and backward in the same context and CUDA stream.
+With the experts in pinned host RAM, training can copy only the routed rows of each layer. This is the default with a uniform NF4 streaming load, set up like this:
 
-Ordinary pinned NF4 layers in training mode now copy only the routed rows
-by default with the settings above. This uses the IDs from grouped dispatch,
-coalesces adjacent rows and checks coverage again in backward. The GPU buffer
-still has the full layer shape. Set `E4B_TRAIN_EXACT_ROWS=0` to use whole-layer
-transfers, for example to compare a workload that routes nearly every expert.
-The log says once which of the two ran and, for whole layers, why.
-An offloaded `layer_major_step` keeps whole-layer staging through backward,
-even with `E4B_BACKWARD_PREFETCH=0`. Its forward can share a stack across
-micro-batches, and recomputation can select different rows. Serving,
-compressed scales, NVMe, prefetch, route reuse and arena policies are unchanged.
+- Load with `offload=True, pin=True`.
+- Turn on non-reentrant gradient checkpointing.
+- Turn off the KV cache.
+- Call `enable_fast_train(model, dgrad=True, absmax_dq=False)` before you enter the contexts below.
 
-With `E4B_EXPERT_PROFILE`, a transfer of exact rows contributes the bytes
-actually copied to that layer. Reusing rows already on the device adds
-no transfer. The profiler groups timing under `exact`. The separate
-`E4B_OFFLOAD_STATS` report keeps the `routed` label.
+The GPU buffer still has the full layer shape. To copy whole layers instead, set `E4B_TRAIN_EXACT_ROWS=0`. An offloaded `layer_major_step` still stages whole layers through backward.
 
-- For attention-only training, pass `expert_adapters=False` to
-  `load_moe_4bit_streaming`, then add the attention adapters. Keep the default
-  when loading any trained expert deltas. An omitted expert bank cannot
-  accept a trained delta.
-- For a Qwen3-MoE suffix, pass `expert_adapters=range(start, depth)`. Create
-  `split = FrozenPrefix(model, start, max_bytes=budget)` after all patching.
-  Use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches
-  the fixed prefix on CPU by exact input IDs, mask and positions.
-  `cache=False` runs the full model for comparison. Only repeat inputs can hit.
-  The byte limit covers hidden states. Rebuild on placement or code changes
-  and call `split.clear()` after out-of-band data writes. The cache also cannot
-  see a change on a prefix module: another `top_k` on a gate,
-  `attention_dropout` on an attention layer, a hook or a replaced forward. Call
-  `split.clear()` after one of these. Leave dropout, auxiliary router losses,
-  autocast and prefix gradients off. An adapter tensor that is frozen when the
-  prefix is built stays frozen.
-- `resident_layers` copies whole banks. Its byte ceiling covers the selected
-  weights and scales. Reserve additional memory for staging, activations,
-  gradients and other processes. The check samples current device headroom.
+Three options build on this setup. The example below combines them.
+
+- **Train only the last layers of a Qwen3-MoE model.** Pass `expert_adapters=range(start, depth)` to the loader. A layer loaded without expert adapters cannot accept a trained expert delta, so keep the default when you load one. After all patching, create `split = FrozenPrefix(model, start, max_bytes=budget)` and use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches the output of the fixed prefix on the CPU. Only a repeated input can hit the cache. Call `split.clear()` after you change a prefix module or write data out of band, and rebuild it after placement or code changes. Leave dropout, auxiliary router losses, autocast and prefix gradients off. An adapter tensor that is frozen when you build the prefix stays frozen.
+- **Keep whole layers on the GPU.** `resident_layers` copies the whole expert bank of each layer you select. Its byte limit covers the weights and scales only. Leave memory for staging, activations, gradients and other processes.
 - Optional `profiled_rows` uses `ExpertRowOrder`, introduced in grouped-nf4-gemm 0.53.0.
-  It keeps the logical host original for saving plus a pinned copy for
-  nonidentity orders. `max_host_bytes` is the budget for that copy, per layer. It
-  counts each tensor at the power of two PyTorch pins, for example 432 MiB for a
-  Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows or a
-  smaller cap to bound launches. Every destination is still full sized.
+  It takes a row order built from profile counts, as in the example. `max_host_bytes` is the budget for its pinned copy, per layer. It counts each tensor at the power-of-two size that PyTorch pins, for example 432 MiB for a Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows, or a smaller cap to limit the number of launches.
 
 ```python
 # GPU, pinned host weights and a Qwen3-MoE model prepared as above. Supply profile counts and byte budgets.
@@ -128,28 +118,25 @@ with resident_layers(model, [start + 1], max_bytes=gpu_budget, reserve_bytes=res
             split(ids, labels=labels).loss.backward()
 ```
 
-The hint copies the previous forward's rows on a transfer stream. A custom
-`predict` callable can return a subset or abstain. The dispatcher checks
-the router's requested groups and fills every missing row before use. Inspect
-`rows.stats` for consumed hints, wasted rows, hits, misses, copies and bytes.
-Keep route-plan reuse, layer-major holds, CUDA graph capture and competing
-prefetch modes disabled. Each policy owns its own layer. Exit the contexts
-to return to the default streaming policy.
+Run forward and backward in the same context and on the same CUDA stream. The example also gives a prefetch hint, which copies the previous forward's rows on a transfer stream. Every missing row is still filled before use. Read `rows.stats` for hits, misses, copies and bytes.
+
+Keep route-plan reuse, layer-major holds, CUDA graph capture and competing prefetch modes disabled. Each policy owns its own layer. Exit the contexts to return to the default streaming policy.
 
 ## Limitations
 
-- **The training arena is a separate bake, on a GPU**: grouped-nf4-gemm's `nvme_bake_nf4` (`python -m nvme_bake_nf4 --snapshot <local snapshot dir> --out <arena>`) quantises a bf16 checkpoint's experts into the four NF4 segments `enable_nvme_train_residency` stages; the host-RAM ceiling receipts baked theirs with it (`bench/host-ram-ceiling/prep.sh`). `TRAIN_ARENA` in the trainer takes a *path* to such an arena. The register still lists `e4b.open.tr2-repro-gap` (open) for reproducing the TR2 training receipt; no TR2 rerun from an `nvme_bake_nf4` arena is recorded.
-- `hot_rows` floors are hard: at least `k` for decode, approaching `min(T*k, num_experts)` for a prefill batch, and at least `num_experts` for training. Undersizing raises rather than thrashing.
-- Training on an arena lifts the **host RAM** ceiling, not VRAM: one layer's full `[E, ...]` stack is still device-resident, and gradient checkpointing is required.
-- The serving engines refuse `ExpertsLoRA`-wrapped modules rather than discard the adapter; `enable_mxfp4_nvme_residency` and training are mutually exclusive on one load.
-- The per-step cost of arena training does not travel across cards (an arena step includes an NVMe read); quote it with the card attached (notes on `e4b.offload.arena-vs-host-ram`).
-- Bulk host-RAM offload at decode is transfer-bound; for speed use the pipelined engine ([`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md)).
+- **The training arena is a separate bake, on a GPU.** Run grouped-nf4-gemm's `python -m nvme_bake_nf4 --snapshot <local snapshot dir> --out <arena>`. It quantises the experts of a bf16 checkpoint to NF4. `TRAIN_ARENA` in the trainer takes the path to that arena. For a worked example, see `bench/host-ram-ceiling/prep.sh`.
+- One earlier training result has not yet been reproduced from published artifacts (see Evidence).
+- `hot_rows` has hard floors: at least `k` for decode, approaching `min(T*k, num_experts)` for a prefill batch, and at least `num_experts` for training. A value that is too small raises an error.
+- Training from an arena lifts the host RAM limit, not the VRAM limit. One layer's full expert stack is still on the GPU.
+- The serving engines refuse modules wrapped in `ExpertsLoRA` instead of discarding the adapter. You cannot use `enable_mxfp4_nvme_residency` and training on the same load.
+- The per-step cost of arena training does not carry over from one card to another. Each step includes an NVMe read.
+- At decode, whole-layer offload to host RAM is limited by transfer speed. For speed, use the pipelined engine ([`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md)).
 
 ## Use this page when…
 
-- **you are wiring a model** — `load_moe_4bit_streaming(..., offload=True)`, the arena loader (`arena=`, `arena_train=True`), `enable_nvme_residency` / `enable_mxfp4_nvme_residency` / `enable_nvme_train_residency` — this page, the model-level integration page.
-- **you are choosing** a path by workload and by the memory tier that ran out — [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md), the decision/router page.
-- **you are baking, reading or sizing the tier itself** — `nvme_bake_nf4`, `bake_expert_tensors`, the reader, `ColdTier`, `capacity_for_bytes` — the kernel package's [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
+- **You are wiring a model**: this page, the model-level integration page.
+- **You are choosing a path** by workload and by the memory that ran out: [`run-moe-larger-than-vram.md`](run-moe-larger-than-vram.md).
+- **You are baking, reading or sizing the arena itself**, the NVMe primitives: the kernel package's [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
 
 ## Related
 
