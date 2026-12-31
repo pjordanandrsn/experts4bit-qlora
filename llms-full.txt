@@ -16,25 +16,32 @@ CI <https://github.com/pjordanandrsn/experts4bit-qlora/actions/workflows/ci.yml>
 
 **Quantize the experts. Train adapters. Move weights to RAM or SSD when GPU memory runs out.**
 
-**On a 12 GB card:** with `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B QLoRA-trains TC1's matched set (fp32 adapters, seq 2048,
-r 16) at micro-batch 1 × accum 8 at 10.463 GB peak allocated on an RTX A2000 12 GB, while the rest of its packed experts
-stay in pinned CPU RAM (`e4b.train.frontier.qwen3.a2000-12gb.2026-10-02`, one draw; micro-batch 2 ran out of memory on
-that shared card). [The command](#load-a-model-and-check-it) ·
-how to read the number <https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STORAGE-MODES.md#reading-the-headline-memory-numbers>
-
 Mixture-of-Experts (MoE) models keep many expert networks but activate only a few per token.
 Their fused expert weights can escape ordinary `load_in_4bit=True` loading and stay in full precision.
-This runtime loads those weights in 4-bit, trains them with QLoRA, and serves the model.
+This package loads those weights in 4-bit, trains them with QLoRA, and serves the model.
 
-**New here? Start with Loggetta <https://github.com/pjordanandrsn/loggetta>.**
-`pip install loggetta` installs this runtime and its kernels. Use `loggetta inspect` to check your machine
+**New here? Start with Loggetta <https://github.com/pjordanandrsn/loggetta>, the command-line tool for this package.**
+`pip install loggetta` installs this package and its kernels. Use `loggetta inspect` to check your machine
 and `loggetta plan` to plan supported training.
 Use this package directly when you need control over loading, training, serving, or memory placement.
 
-> **Limits.** GPU execution needs Linux and NVIDIA CUDA; the fast kernels need an sm_80+ GPU. Every measured training
-> and serving result uses one GPU per process; running one model across two or more GPUs is untested. Support varies by
-> model family and execution path. 4-bit saves memory but is not automatically faster than bf16, and vLLM was faster in the measured Qwen
-> decode comparison. [Check the fit](#check-the-fit).
+**What you need.** GPU execution needs Linux and NVIDIA CUDA. The fast kernels need an NVIDIA GPU of compute capability 8.0 or newer (sm_80+).
+The version requirements are under [Install](#install).
+
+**One measured example on a 12 GB card.** With `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B trained with QLoRA on an RTX A2000 12 GB.
+While it trained, the packed experts that were not on the card stayed in pinned CPU RAM.
+Peak allocated GPU memory was 10.463 GB in one 20-step run on 2026-10-02.
+That run used fp32 adapters, sequence length 2048, rank 16 and micro-batch 1 × accum 8.
+Other processes held 1.37 GB of that card at the start, and micro-batch 2 ran out of memory on it.
+To try expert offload yourself, see [Load a model and check it](#load-a-model-and-check-it).
+To interpret the figure, see
+how to read the number <https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STORAGE-MODES.md#reading-the-headline-memory-numbers>.
+
+> **Limits.** Every measured training and serving result uses one GPU per process. Running one model across two or
+> more GPUs is untested. Support varies by model family and execution path.
+> 4-bit saves memory but is not automatically faster than bf16. vLLM was faster in the measured Qwen
+> decode comparison, and Unsloth was faster in the newest training comparison (Qwen3-30B-A3B, one RTX 5090,
+> 2026-12-24). [Check the fit](#check-the-fit).
 
 [Install](#install) · [Results](#what-is-measured) · Model support <https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/ARCHITECTURE_SUPPORT.md> · Task guides <https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/SOLUTIONS.md> · Hugging Face <https://huggingface.co/spaces/pjordanandrsn/research>
 
@@ -49,18 +56,26 @@ Use this package directly when you need control over loading, training, serving,
 pip install "experts4bit-qlora[train,fast]"
 ```
 
-GPU execution needs **Linux + NVIDIA CUDA**. Fast kernels need an **sm_80+ GPU**,
-Triton ≥ 3.4; the streaming loader needs transformers ≥ 5.0. The base runtime needs torch ≥ 2.2;
-the fast and train extras apply the kernel package’s newer PyTorch floor.
-CI tests Python 3.11. Start with a CUDA-compatible PyTorch installation for your GPU.
+Install a CUDA-compatible PyTorch build for your GPU first. Then check these requirements:
 
-For a smaller install, the base package provides quantization and adapters; `[train]` adds the trainer
-and grouped-nf4-gemm (the backward index cache uses its upload memo); `[fast]` adds grouped-nf4-gemm <https://github.com/pjordanandrsn/grouped-nf4-gemm>.
-Exact dependency floors live in pyproject.toml <https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/pyproject.toml>.
+- **Platform:** GPU execution needs Linux and NVIDIA CUDA.
+- **Fast kernels:** an sm_80+ GPU and Triton ≥ 3.4.
+- **Streaming loader:** transformers ≥ 5.0.
+- **PyTorch:** the base package needs torch ≥ 2.2. The `[fast]` and `[train]` extras install grouped-nf4-gemm, which needs torch 2.8 or newer.
+- **Python:** CI tests Python 3.11.
+
+You can also install less:
+
+- The base package provides quantization and adapters.
+- `[train]` adds the trainer. It also adds grouped-nf4-gemm, which the backward index cache uses.
+- `[fast]` adds grouped-nf4-gemm <https://github.com/pjordanandrsn/grouped-nf4-gemm>, the kernel package.
+
+Exact dependency floors are in pyproject.toml <https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/pyproject.toml>.
 
 ## Load a model and check it
 
-This downloads Qwen3-30B-A3B and keeps its frozen experts in host RAM. Allow enough RAM and disk space for the checkpoint.
+This example downloads Qwen3-30B-A3B and keeps its frozen experts in host RAM.
+Make sure you have enough RAM and disk space for the checkpoint.
 
 ```python
 import torch
@@ -79,7 +94,7 @@ To train the built-in Alpaca example:
 MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=150 R=8 TRAIN_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
-To train in your own loop on the grouped kernels (install the `fast` extra):
+To train in your own loop on the grouped kernels, install the `fast` extra first:
 
 ```python
 from experts4bit_qlora import QLoRASetup, build_optimizer, prepare_qlora_training
@@ -535,7 +550,7 @@ The GPU buffer still has the full layer shape. To copy whole layers instead, set
 
 Three options build on this setup. The example below combines them.
 
-- **Train only the last layers of a Qwen3-MoE model.** Pass `expert_adapters=range(start, depth)` to the loader. A layer loaded without expert adapters cannot accept a trained expert delta, so keep the default when you load one. After all patching, create `split = FrozenPrefix(model, start, max_bytes=budget)` and use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches the output of the fixed prefix on the CPU. Only a repeated input can hit the cache. Call `split.clear()` after you change a prefix module or write data out of band, and rebuild it after placement or code changes. Leave dropout, auxiliary router losses, autocast and prefix gradients off. An adapter tensor that is frozen when you build the prefix stays frozen.
+- **Train only the last layers of a Qwen3-MoE model.** Pass `expert_adapters=range(start, depth)` to the loader. A layer loaded without expert adapters cannot accept a trained expert delta, so keep the default when you load one. After all patching, create `split = FrozenPrefix(model, start, max_bytes=budget)` and use `split.parameters` for the optimizer. `split(ids, labels=labels)` caches the output of the fixed prefix on the CPU. Only a repeated input can hit the cache. The cache cannot see a change on a prefix module: another `top_k` on a gate, `attention_dropout` on an attention layer, a hook or a replaced forward. Call `split.clear()` after one of these, and after you write data out of band. Rebuild the prefix after placement or code changes. Leave dropout, auxiliary router losses, autocast and prefix gradients off. An adapter tensor that is frozen when you build the prefix stays frozen.
 - **Keep whole layers on the GPU.** `resident_layers` copies the whole expert bank of each layer you select. Its byte limit covers the weights and scales only. Leave memory for staging, activations, gradients and other processes.
 - Optional `profiled_rows` uses `ExpertRowOrder`, introduced in grouped-nf4-gemm 0.53.0.
   It takes a row order built from profile counts, as in the example. `max_host_bytes` is the budget for its pinned copy, per layer. It counts each tensor at the power-of-two size that PyTorch pins, for example 432 MiB for a Qwen3-30B-A3B layer of 324 MiB. Use `spans=num_experts` to copy exact rows, or a smaller cap to limit the number of launches.
@@ -772,22 +787,15 @@ The fused path is supported on five families: `olmoe`, `qwen3_moe`, `gemma4_text
 
 ## Measured result
 
-**Against Unsloth, read the version first.** The ratios below were read between 2026-09-05 and 2026-10-08, on Unsloth 2026.9.2 or 2026.9.14 as each one says. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only. None describes a newer Unsloth release. **At TC1's field recipe a newer one is faster than e4b:** on 2026-12-24, on one RTX 5090 and torch 2.14.1, e4b (`6923073f`) took 2.84× the GPU time per step of Unsloth 2026.12.16 (`551bc0af`) and 1.22× its wall-clock time (medians of two draws, each library in its own training loop; `e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`, [results](../../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md)).
+**Against Unsloth, read the version first.** With newer versions, Unsloth is faster. On 2026-12-24, on one RTX 5090 and torch 2.14.1, training Qwen3-30B-A3B at sequence length 2048, e4b (`6923073f`) took 2.84× the GPU time per step of Unsloth 2026.12.16 (`551bc0af`) and 1.22× its wall-clock time (medians of two draws, each library in its own training loop; `e4b.train.h2h.unsloth.qwen3.5090.2026-12-24.field-own-loops`, [results](../../bench/h2h-2026-10-02/tc1/RESULTS-tc1-pos85.md)).
 
-Claim `e4b.train.flagship-matrix` (measured, receipts in this repository): across two 30B-class MoEs — Qwen3-30B-A3B and Gemma-4-26B-A4B — five datasets each, 200 steps per cell, the fused training path runs 1.52–1.81× faster per step at 0.75–0.81× peak VRAM and 0.80–0.92× energy per step, with parity on both registered **training-loss** criteria: absolute final training-loss delta and median absolute step-wise training-loss delta, each at most 0.05. These are not held-out evaluation criteria. That ratio is fused-vs-reference with the same offload and checkpointing in both arms. A per-step multiple quoted against the per-expert Python loop on a smaller model (the OLMoE per-expert-loop comparison) has a different denominator and different models; it is not this number, and the two do not compose.
+The earlier ratios were read between 2026-09-05 and 2026-10-08, on Unsloth 2026.9.2 or 2026.9.14. On the RTX 5090 we selected grouped_mm, also Unsloth 2026.9.14's first choice when its probe succeeds. PyTorch 2.12.1 ran a separate multiplication for each expert on that card, so these times describe that version and route only. None describes a newer Unsloth release. Every training comparison with another framework on this page ran in a training loop of ours, not under that framework's own trainer, except the reading of 2026-12-24 above. The earlier readings are in [`../STATUS.md`](../STATUS.md), each with its date, versions, hardware and conditions.
 
-The frozen-byte result is a separate piece of evidence. The [Qwen3 matrix receipt](../../bench/flagship-matrix/RESULTS-flagship-matrix.md) withdraws its B1 check: it compared empty placeholders, so it did not establish byte preservation in those cells. The independent [fused-train gate](../../bench/fused-train-gate/RESULTS-fused-train-gate.md) hashed 16.31 GB, skipped no empty tensors and detected a deliberate byte flip; that result belongs to that run. The second model's [C1 protocol](../PREREG-flagship-matrix-model2.md) explicitly requires the corrected checks. The matrix's speed, memory, energy and training-loss measurements stand; the invalid B1 does not become valid because another run checked the bytes.
+**Against this package's own reference loop.** On Qwen3-30B-A3B and Gemma-4-26B-A4B, with five datasets each and 200 steps per run, the fused training path ran 1.52–1.81× faster per step, at 0.75–0.81× the peak VRAM and 0.80–0.92× the energy per step (`e4b.train.flagship-matrix`). Training loss matched the reference loop: the final training loss and the median step-wise training loss each differed by at most 0.05. These are training-loss measures, not held-out evaluation. Both sides used the same offload and checkpointing.
 
+Do not combine that ratio with a speed-up measured against the per-expert Python loop on a smaller model. That is a different comparison, on different models.
 
-Claim family `e4b.train.parity.tp1.*` (measured, receipts in [`../../bench/train-parity-20260905/tp1/`](../../bench/train-parity-20260905/tp1/README.md); lane tp1, 2026-09-05, the shipped code on one rented RTX 5090, real weights through the direct loader, 60 steps on the registered `clinical` text, verdicts in the same registered units with every row classified OK / REFUSED / HARNESS_ERROR / ALARM / OOM / NOT_RUN / EXPERIMENTAL, cost reported and never gated): `enable_fast_train(dgrad=True)` **PASSES** on OLMoE-1B-7B-Instruct (`e4b.train.parity.tp1.olmoe.fused.2026-09-05`, the first fused-vs-reference reading on a registered text with real weights for that family), on Qwen3-30B-A3B resident on the 32 GB card (`…qwen3.fused…`), on Gemma-4-26B-A4B-it — the `-it` checkpoint, loaded without #344 on that host — with the step-wise median inside the band by a small margin (`…gemma4.fused…`), and on Mixtral-8x7B-Instruct under `offload=True` at half the reference loop's peak VRAM (`…mixtral.fused…`; the family entered `model_families` on it); and on Granite-3.1-3B-A800M — the family's first direct real-weight load — on the corrected-counter re-run (`…granite.fused…`; the first attempt is a kept HARNESS_ERROR row, `…granite.fused.attempt1…`, a closure bug in the harness's kernel counter, not the shipped code; the family entered `model_families` on the re-run); `enable_batched_train` **PASSES** on Granite (`…granite.batched…`) and Mixtral (`…mixtral.batched…`) and is **VOID** on OLMoE, Qwen3 and Gemma-4 — the kernel was not reached on every layer (below); gpt-oss's fused and batched arms are **REFUSED** (below). A PASS there is a PASS on one text; no convergence claim and no cross-family ratio is made.
-
-Every training comparison with another framework on this page ran in a training loop of ours, not under that framework's own trainer, except the reading of 2026-12-24 above.
-
-Claim family `e4b.train.h2h.unsloth.<family>.5090.2026-09-06` (measured, receipts in [`../../bench/h2h-20260906/tp2/`](../../bench/h2h-20260906/tp2/README.md); lane tp2 / P40, 2026-09-06, one rented RTX 5090, the pre-registration verbatim in the bundle): the **head-to-head against Unsloth, per family** — P38's fixture exactly on all six families, one box, one session, e4b at the shipped cut a user installs today (0.35.1 + grouped-nf4-gemm 0.30.2 from PyPI, NF4 attention via `TRAIN_ATTN_4BIT`) against Unsloth 2026.9.2; every attempt a row, a position only where both primary arms are VALID, the quality reading beside it. **Positions on two families, against Unsloth 2026.9.2:** Qwen3-30B-A3B, ratio of median s/step Unsloth/e4b **1.457** (5.986 vs 4.108 s — e4b faster per step; peak 21.371 vs 23.141 GB; 383.9 vs 561.4 J/step; held-out COMPARABLE, Δ +0.0152 ≤ 0.05) — **+3.1% from P38's 1.413, inside the pre-registered ±10% anchor band**: the sign and size of the per-step position reproduce on a second box (`…qwen3.5090.2026-09-06`, `….quality-n60`, `….e4b-internal-parity`); and Mixtral-8x7B, where **the footprint trade leads the row**: the e4b arm trained its experts under CPU offload at a **3.223 GB** peak (the registered design for this family, tp1's `offload=True`; a trainable-on-smaller-cards capability, its own row `…mixtral.5090.2026-09-06.footprint`) while Unsloth ran resident (its only mode) at **29.163 GB**, and what that VRAM buys it is speed per step — ratio **0.361**, a footprint-vs-speed trade, not a kernel deficit; e4b's energy is lower (298.3 vs 350.2 J/step); held-out COMPARABLE, Δ −0.0087; Unsloth's predicted resident OOM did not happen (`…mixtral.5090.2026-09-06`, `….quality-n60`, `….e4b-internal-parity`). **Statuses and coverage rows are the result on the other four:** Granite — the comparator could not train the experts: the Unsloth 2026.9.2 arm completed but is VOID (it attached LoRA to the attention only, 2,621,440 trainable against e4b's 49,807,360 with `ExpertsLoRA` on all 32 MoE layers; its MoE-LoRA path never engaged on `granitemoe`; `…granite.5090.2026-09-06.coverage`, `….arm.unsloth.ckpt_unsloth`), e4b's arms VALID (fused ×5.59 its reference); OLMoE — the comparator could not train the family at all: Unsloth's process died at MoE-LoRA engage before its first receipt write (HARNESS_ERROR; `…olmoe.5090.2026-09-06.coverage`, `….arm.unsloth.ckpt_unsloth`), e4b's arms VALID (fused ×3.73); gpt-oss — three refusals as pre-registered (e4b attention-4-bit refuses on 96/96 bias-carrying projections, the fused path patches nothing, Unsloth's MXFP4 load conversion fails; `…gptoss….arm.*`); Gemma-4 — both e4b attention-4-bit arms died on the harness's projection-count check, 100 converted where it expected 4 · n_layers = 120 (#412 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/412>, fixed since by #435; run since in P56 and tp4 and not licensed, #713 <https://github.com/pjordanandrsn/experts4bit-qlora/issues/713>; the bf16-attention `fast_train` path stays as tp1 left it) while Unsloth's arm is OK · VALID at 3.510 s/step (`…gemma4….arm.unsloth.ckpt_unsloth`). e4b's internal fused-vs-reference parity PASSES on all four families that ran both arms (×5.59 / ×3.73 / ×2.69 / ×1.23 per step; informational, tp1 owns the licence). Nothing supersedes P38 — two boxes, two measurements, never averaged — and P38's 200-step curve row still stands beside any Qwen3 position.
-
-Claim family `e4b.train.h2h.unsloth.qwen3.5090.2026-09-05` (measured, receipts in [`../../bench/h2h-20260905/p38/`](../../bench/h2h-20260905/p38/README.md); lane p38, 2026-09-05, one rented RTX 5090, the pre-registration verbatim in the bundle): the **head-to-head against Unsloth**, **end-to-end**, on one identical training problem — Qwen3-30B-A3B at one pinned revision, the registered `clinical` fixture tokenised once and asserted by sha in every arm, seq 512, r 8 / α 16 on attention q/k/v/o and every expert, the router frozen, the same optimizer, LR, batch, steps, precision and held-out eval on both sides; this package's fused `dgrad` path with NF4 attention (`enable_fast_train(dgrad=True)` + the shipped `TRAIN_ATTN_4BIT` mechanism) against Unsloth 2026.9.2's 4-bit MoE QLoRA path. At 60 steps e4b is faster per step than Unsloth 2026.9.2 (ratio of median s/step, Unsloth/e4b 1.413: 2.151 vs 1.522 s), lower in peak VRAM (21.371 vs 23.141 GB) and energy per step (157.1 vs 224.7 J), reaches a held-out loss of 0.32 sooner (92.5 vs 130.3 s), and the two are comparable on held-out loss (0.2923 vs 0.2975, |Δ| 0.0052 ≤ the 0.05 reading threshold; `…quality-n60`). **At 200 steps the curves separate in Unsloth's favour** (0.2713 vs 0.2881, `…curve-n200`) — e4b's flattens near 0.29 from step 60 while Unsloth's keeps falling; that row is quoted beside the position wherever the position is quoted, and its causes (the eval schedule, the checkpointing mode, the two stacks' transformers/peft versions, the expert adapter's precision — bf16 here because the loader passes the model dtype to `ExpertsLoRA`, fp32 on Unsloth's side) are candidates, not established. One workload (≈86 tokens per step, batch 1, resident), one box, one family; no general speed claim; nothing licensed (`…e4b-internal-parity` is the informational fused-vs-reference PASS on that box, tp1 owns the licence).
-
-Claim `e4b.train.h2h.unsloth.qwen3.5090.2026-10-02` (measured, receipts in [`../../bench/h2h-2026-10-02/tc1/`](../../bench/h2h-2026-10-02/tc1/README.md); lane TC1, 2026-10-02, three rented RTX 5090 hosts, the pre-registration with its amendments in `bench/tc1/`): the **field-recipe position at matched work** — Qwen3-30B-A3B at the Unsloth notebooks' recipe with the same 642,514,944 parameters, one per-slot LoRA init and fp32 adapters in both frameworks, Unsloth 2026.9.14 on torch 2.12.1+cu130 with its `grouped_mm` backend engaged — reads **Unsloth/e4b 1.437 [1.434, 1.440]** (5.688 vs 8.171 s/step over two draws each) with held-out EQUIVALENT at N = 20 and over 200 steps (`.curve-n200`), the parity control PASSING, and Unsloth's peak VRAM 3.57 GB lower and energy ×0.72 at that configuration. It supersedes the 2026-09-19 row (4.490), whose Unsloth arm ran on torch 2.8 and therefore on Unsloth's per-expert loop (`.loop-fallback-t28`: still 6.565 × with Unsloth 2026.9.14 on a torch-2.8 install). Both steps are host-launch-bound on this card; absolute s/step does not travel between hosts, the within-box ratio does (`.host-variance`). **On an H100 NVL the sign reverses** (`e4b.train.h2h.unsloth.qwen3.h100.2026-10-02`, receipts in [`../../bench/h2h-2026-10-02/tc1c/`](../../bench/h2h-2026-10-02/tc1c/README.md)): Unsloth/e4b **0.621 [0.615, 0.628]** with Unsloth 2026.9.14 (medians of two draws) — Unsloth faster by 1.61 × at lower VRAM and energy with the same loss — because the grouped GEMM its path routes through is one launch per call on Hopper and not on Blackwell (`.dispatch-profile`); the 1.437 is a 5090 position and no "e4b faster" position is quoted for the H100 class.
+The results for each model family are in the table under Supported scope and in [`../STATUS.md`](../STATUS.md).
 
 ## Evidence
 
@@ -1104,7 +1112,7 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
   "name": "experts4bit-qlora",
   "canonical_package": "experts4bit-qlora",
   "repository": "https://github.com/pjordanandrsn/experts4bit-qlora",
-  "summary": "Train and serve Mixture-of-Experts models that do not fit in VRAM: fused 4-bit experts, QLoRA, CPU/NVMe offload, and fast inference on consumer NVIDIA GPUs.",
+  "summary": "Train and serve Mixture-of-Experts models that do not fit in VRAM: fused 4-bit experts, QLoRA, CPU/NVMe offload, and serving on consumer NVIDIA GPUs.",
   "role": "Owns model loading, quantization orchestration, adapters, training, residency integration and serving; the packed-expert kernels come from grouped-nf4-gemm through the [fast] extra.",
   "aliases": [
    "e4b",
@@ -1128,17 +1136,17 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
   "claims_file": "docs/claims.json",
   "status_file": "docs/STATUS.md",
   "non_goals": [
-   "dense (non-MoE) models: use bitsandbytes directly",
-   "a general-purpose serving engine or a vLLM replacement",
-   "models that already fit in bf16 and need no offload: 4-bit here is a memory trade, not a speed-up, and on the measured comparator it cost energy (claim e4b.train.energy-honest.5090.2026-10-05)",
-   "silent fallbacks: every enable_* returns a count or a non-empty handle list, or raises; callers must assert it",
-   "operating systems other than Linux, or GPUs without CUDA"
+   "Dense (non-MoE) models. Use bitsandbytes directly.",
+   "A general-purpose serving engine, or a vLLM replacement.",
+   "Models that already fit in bf16 and need no offload. There 4-bit is a memory trade, not a speed-up, and in the comparison we measured it cost more energy.",
+   "Silent fallbacks. Every enable_* call returns a count or a non-empty handle list, or raises. Callers must check the result.",
+   "Operating systems other than Linux, and GPUs without CUDA."
   ]
  },
  "capabilities": [
   {
    "id": "quantize-fused-moe-experts",
-   "problem": "A Mixture-of-Experts model loaded with load_in_4bit still occupies bf16-sized VRAM and OOMs, because transformers stores its experts as one fused 3-D parameter per layer that bitsandbytes' nn.Linear walker never touches.",
+   "problem": "A Mixture-of-Experts model loaded with load_in_4bit still takes bf16-sized VRAM and runs out of memory. In transformers the experts are one fused 3-D parameter per layer, which bitsandbytes' nn.Linear walker never touches.",
    "symptoms": [
     "load_in_4bit=True but the model still OOMs",
     "BitsAndBytesConfig leaves gate_up_proj / down_proj in bf16",
@@ -1146,7 +1154,7 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "fused 3-D expert tensor is not an nn.Linear",
     "how do I verify the experts are actually 4-bit"
    ],
-   "solution": "load_moe_4bit_streaming quantises exactly the fused expert stack on the way to the GPU (Experts4bit, the 4-bit face of ExpertsNbit), never materialising it in bf16; verify_moe_4bit(model, strict=True) raises if any stack is still high precision.",
+   "solution": "load_moe_4bit_streaming quantises each fused expert stack on its way to the GPU, so the full model is never held in bf16. Each stack becomes Experts4bit, the 4-bit form of ExpertsNbit. verify_moe_4bit(model, strict=True) raises if any stack is still in high precision.",
    "modes": [
     "quantization",
     "inference",
@@ -1210,22 +1218,22 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "e4b.train.energy-honest.5090.2026-10-05"
    ],
    "limitations": [
-    "Unsupported model_type raises NotImplementedError; identity-expert families (LongCat-Flash) are refused by name",
-    "4-bit is a memory trade when the model already fits, and cost energy on the measured comparator (one rented card, one projection, medians of three passes): claim e4b.train.energy-honest.5090.2026-10-05",
-    "Dense (non-MoE) models are not the target; use bitsandbytes directly"
+    "An unsupported model_type raises NotImplementedError. Families with identity experts (LongCat-Flash) are refused by name.",
+    "When the model already fits, 4-bit is a memory trade, not a speed-up. In the measured comparison (one rented RTX 5090, one expert projection, medians of three passes), 4-bit cost 1.6 to 2.0 times the GPU energy per operation of native bf16.",
+    "Dense (non-MoE) models are not the target. Use bitsandbytes directly for those."
    ],
    "status": "supported"
   },
   {
    "id": "qlora-fused-moe-experts",
-   "problem": "Fine-tune (QLoRA / LoRA) a fused-expert MoE whose expert weights PEFT and the bitsandbytes walker never see.",
+   "problem": "Fine-tune a fused-expert MoE with QLoRA or LoRA. PEFT and the bitsandbytes walker never see its expert weights.",
    "symptoms": [
     "QLoRA on a MoE trains only the attention",
     "peft cannot find the expert parameters",
     "LoRA on gate_up_proj of a fused MoE",
     "train a 30B MoE on a 24 GB GPU"
    ],
-   "solution": "ExpertsLoRA wraps each frozen 4-bit expert stack with per-expert LoRA; load_moe_4bit_streaming installs it; enable_fast_train(model, dgrad=True) routes the step through grouped-nf4-gemm's grouped kernels, enable_batched_train(model) is the no-extras fallback; python -m experts4bit_qlora.train is the env-configured trainer, on the fused path with FAST_TRAIN=1 (implied by LAYER_MAJOR=1) and on the reference loop otherwise. model_families lists exactly the families whose fast_train path is `supported` in training_support (the headline path, enable_fast_train, with a PASS receipt on real weights); every other path is stated per family there, never as a flat flag.",
+   "solution": "ExpertsLoRA wraps each frozen 4-bit expert stack with per-expert LoRA, and load_moe_4bit_streaming installs it. enable_fast_train(model, dgrad=True) runs the step on grouped-nf4-gemm's grouped kernels. enable_batched_train(model) is the fallback that needs no extras. python -m experts4bit_qlora.train is the trainer, configured through environment variables. It uses the fused path with FAST_TRAIN=1 (implied by LAYER_MAJOR=1) and the reference loop otherwise. model_families lists exactly the families whose fast_train path is marked supported in training_support: enable_fast_train passed there on real weights. training_support states every other path per family.",
    "modes": [
     "training"
    ],
@@ -1381,21 +1389,30 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "e4b.train.bmm-host-replay.5090.2026-10-04",
     "e4b.train.absmax-dq.mixtral.5090.2026-10-05",
     "e4b.train.absmax-dq.qwen3.5090.2026-10-05",
-    "e4b.train.triton37.qwen3.5090.2026-10-05"
+    "e4b.train.triton37.qwen3.5090.2026-10-05",
+    "e4b.train.absmax-dq.packed-4k.5090.2026-10-07",
+    "e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24",
+    "e4b.train.p67.gemma4.attn4-reorder-floor.5090.2026-09-24",
+    "e4b.train.p67.gemma4.fused-attn4.floor-band.5090.2026-09-24",
+    "e4b.train.parity.tp1.gemma4.batched.2026-09-05",
+    "e4b.train.parity.tp1.gptoss.attn_only.2026-09-05",
+    "e4b.train.parity.tp1.gptoss.batched.2026-09-05",
+    "e4b.train.parity.tp1.gptoss.fused.2026-09-05",
+    "e4b.train.parity.tp1.olmoe.batched.2026-09-05",
+    "e4b.train.parity.tp1.qwen3.batched.2026-09-05"
    ],
    "limitations": [
-    "enable_fast_train returns 0 (does not raise) when the kernel package is absent: assert the return value",
-    "dgrad=True needs grouped-nf4-gemm>=0.7.0 (below the current [fast] floor in pyproject.toml, so any [fast] install has it); on older cuts it is downgraded with a RuntimeWarning",
-    "Loss parity is measured on the registered criteria in docs/METHODOLOGY.md, not asserted for every dataset",
-    "model_families is evidence-gated: a family is listed when its fast_train path -- the headline path, enable_fast_train -- PASSES the registered loss-parity criteria on real weights with a receipt in this repository (training_support is the per-path record; bench/train-parity-20260905/tp1/ is lane tp1, all six serving families). olmoe is confirmed on real weights and a registered text; qwen3_moe and gemma4_text carry tp1 PASSes beside their flagship matrices; mixtral entered on its tp1 fused PASS under offload; granitemoe entered on its corrected-counter re-run's PASS (its first attempt was a harness error, kept as its own row); gpt_oss is refused by every training enabler and stays out",
-    "gpt_oss is not a training family here: the loader builds its experts bare (no ExpertsLoRA) by default, and both enable_fast_train and enable_batched_train return zero on it -- REFUSED rows on tp1 (e4b.train.parity.tp1.gptoss.fused.2026-09-05, e4b.train.parity.tp1.gptoss.batched.2026-09-05). Attention-only QLoRA over its frozen experts trains (e4b.train.parity.tp1.gptoss.attn_only.2026-09-05); its experts train only on unlicensed routes: ExpertsLoRA's unfused reference loop behind E4B_GPTOSS_EXPERT_LORA=1 (CPU-graded against a transformers-matching oracle, unmeasured on hardware; enable_fast_train and enable_batched_train refuse that wrapper), and grouped-nf4-gemm's experimental mxfp4_qlora.ExpertsMxfp4LoRA under the mxfp4-moe-training-and-residency capability -- experimental, never licensed",
-    "enable_batched_train falls back to the reference forward per call above _PAD_WASTE_LIMIT (engines/batched.py): the patch count stays positive while some or all layers run the per-expert loop on some steps. In the shipped code tp1 measured this fallback was uncounted, and three arms read VOID on exactly that -- OLMoE, Qwen3 and Gemma-4 (e4b.train.parity.tp1.olmoe.batched.2026-09-05, e4b.train.parity.tp1.qwen3.batched.2026-09-05, e4b.train.parity.tp1.gemma4.batched.2026-09-05); it engaged everywhere only on Mixtral's eight-expert and Granite's forty-expert shapes. As of the release carrying that bundle the fallback is countable: batched_fallback_stats(model) reports it (#402; those VOID rows are the reason it exists). Assert kernel engagement, not the return value alone",
-    "enable_fast, enable_fast_train and enable_batched_train refuse a wrapper whose base violates the stock-epilogue contract (EpilogueContractError, #402) instead of silently computing act(gate)*up over a base that applies biases, clamps or another gating rule -- a refusal is loud, a wrong epilogue is not; gpt-oss is the family this protects, and DeepSeek-V4 supplies its epilogue through _apply_gate and is admitted",
-    "Head-to-head against Unsloth 2026.9.2's 4-bit MoE QLoRA path on one identical training problem (lane p38, 2026-09-05, one rented RTX 5090, Qwen3-30B-A3B, the clinical fixture tokenised once, seq 512, r 8 / alpha 16, identical targets, optimizer, batch, steps, precision and eval; bench/h2h-20260905/p38/): the shipped fused dgrad path with NF4 attention is faster per step, lower in peak VRAM and lower in energy per step than Unsloth 2026.9.2 on that box (the lower peak memory was true of the September set-up. At matched work, every TC1 field-recipe reading since has Unsloth 2026.9.14 peaking lower; with each framework at its own native-best settings, e4b peaked slightly lower, e4b.train.h2h.unsloth.qwen3.5090.2026-10-02.native-vs-native), and the two are comparable on held-out loss at sixty steps (e4b.train.h2h.unsloth.qwen3.5090.2026-09-05, ...quality-n60) -- BUT the two-hundred-step curve favours Unsloth: its held-out loss is lower at the end of the curve while e4b's flattens from step sixty (e4b.train.h2h.unsloth.qwen3.5090.2026-09-05.curve-n200). Quote the position only beside that row. Candidate causes (the eval schedule, the checkpointing mode, the transformers/peft versions of the two stacks, the expert adapter's precision -- bf16 on this side, the loader passes the model dtype to ExpertsLoRA -- against fp32 on Unsloth's) are not established. One workload, one box, one family; nothing here licenses a path (tp1 does) and no general speed claim is made. Both frameworks ran in a training loop of ours, not under Unsloth's own trainer",
-    "tp2/P40 (2026-09-06, one rented RTX 5090, receipts in bench/h2h-20260906/tp2/) extends the Unsloth 2026.9.2 head-to-head to all six families on one box and one fixture, and its rows are statuses, not one number: positions exist only for Qwen3-30B-A3B (s/step ratio Unsloth/e4b 1.457, e4b faster per step, quality COMPARABLE; it agrees with P38's 1.413 inside the pre-registered anchor band, e4b.train.h2h.unsloth.qwen3.5090.2026-09-06) and Mixtral-8x7B, whose row leads with the footprint trade: e4b trained its experts under CPU offload at roughly one-ninth of Unsloth's resident allocator peak (the registered design; the footprint row e4b.train.h2h.unsloth.mixtral.5090.2026-09-06.footprint -- a trainable-on-smaller-cards capability, quality COMPARABLE) while Unsloth ran resident, its only mode, and what that VRAM buys it is speed per step (s/step ratio 0.361, e4b.train.h2h.unsloth.mixtral.5090.2026-09-06 -- a footprint-vs-speed trade, not a kernel deficit). No position on the other four, and the coverage rows are results, not empty cells: on Granite the comparator attached LoRA to the attention only, a fraction of e4b's trainable count with ExpertsLoRA on every MoE layer (e4b.train.h2h.unsloth.granite.5090.2026-09-06.coverage), and on OLMoE it died at MoE-LoRA engage while both e4b arms trained (e4b.train.h2h.unsloth.olmoe.5090.2026-09-06.coverage); gpt-oss refuses on both sides (P5 held), and Gemma-4's e4b attention-4-bit arms died on the projection-count check (#412, fixed since by #435; the arms have run since in P56 and tp4, all 115 projections converted, and are not licensed because tp1's constant parity band fails every accelerated path on this model, the kernel-free one included: #713; the bf16-attention fast_train path stays as tp1 left it) while Unsloth's arm trained. P38's two-hundred-step curve row (Unsloth lower at the end of the curve) still stands beside any Qwen3 position; per-arm rows are e4b.train.h2h.unsloth.<family>.5090.2026-09-06.arm.*. Both frameworks ran in a training loop of ours, not under Unsloth's own trainer",
-    "Attention projection targeting (add_attention_lora and TRAIN_ATTN_4BIT / quantize_attention_projections_4bit) is by module STRUCTURE, never family name: q_proj, k_proj and o_proj must be supported linears; v_proj may be a supported linear or absent/None (Gemma-4 attention_k_eq_v layers). The expected count is len(candidates) from detect_attention_projections, never 4 * n_layers. A layer with q_proj/o_proj but no k_proj is refused. A projection that carries a bias is refused (gpt-oss). Gemma-4 attention-4-bit is supported since lane P67 (2026-09-24, #713): with this detector its arms convert all 115 projections and run VALID (P56 ladder-3, tp4-c-4, P67), and read against the family's own floor -- the reference against its own reorderings (e4b.train.p67.gemma4.attn4-reorder-floor.5090.2026-09-24) instead of tp1's constant 0.05 band against zero -- the fused arm is indistinguishable from that reordering noise (e4b.train.p67.gemma4.fused-attn4.floor-band.5090.2026-09-24)",
-    "Double-quantized expert absmax, the CLI trainer's default for resident training since TC1 amendments 28 / 31 and enable_fast_train's since amendment 56 (compress_expert_absmax_(model) in code; E4B_ABSMAX_DQ=0, or enable_fast_train(model, absmax_dq=False), turns it off; for python -m experts4bit_qlora.train =1 requires it): stores each ExpertsLoRA-wrapped NF4 stack's fp32 absmax (one fp32 per 64 weights) in bitsandbytes' nested form (quantize_4bit(compress_statistics=True)'s offset, 8-bit codes and one fp32 per 256 values), about a quarter of the bytes; the absmax VALUES change (lossy against fp32, identical to bitsandbytes' double-quant), and with it off nothing changes. Resident training only: enable_fast_train and the ExpertsLoRA reference loop expand one layer's absmax just in time; expert offload, enable_batched_train, the hot/cold/pipelined/hybrid/NVMe engines and the gpt-oss / DeepSeek-V4 per-expert forwards refuse a compressed model (AbsmaxCompressedError), so attach those engines before enable_fast_train. Its step cost and memory are registered: e4b.train.absmax-dq.mixtral.5090.2026-10-05, e4b.train.absmax-dq.qwen3.5090.2026-10-05, e4b.train.absmax-dq.packed-4k.5090.2026-10-07",
-    "estimate_qlora_footprint's activation line is a stated heuristic, not a measurement, and the estimate excludes the CUDA context and allocator fragmentation; compare it with a measured peak before trusting it on a new card or recipe. Its default price is the stock accumulation loop's: for engines.layer_major.layer_major_step pass layer_major_microbatches (the count, or each micro-batch's tokens when they differ), the step's moe_group and card_bytes, or it can be several GB short (e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24); against that lane's eight steps of equal lengths, Qwen3-30B-A3B with offloaded experts, it is above the peak, and mixed lengths, other models and resident experts have no reading. The price can fall as the tokens rise: for the stock loop it is that of the most expensive length up to the one you give (fixed_length=True prices that length alone), and a layer-major step needs each length you will run. torch's adamw is priced as one parameter group: pass optimizer_copy_bytes, the largest group's bytes, if yours are smaller. It touches no device: without compute_capability it prices the cuBLAS workspaces at a card-independent bound and the frozen projections' GEMMs as grouped-nf4-gemm's fused kernels run them; pass compute_capability (and torch_version, this process's torch by default) for torch's own workspaces on that card and the GEMM route GNF4_TRAIN_GEMM=auto takes there (on sm_90 the grouped_mm route, which dequantizes the present experts to bf16 for each call)"
+    "enable_fast_train returns 0 and does not raise when the kernel package is not installed. Check the return value.",
+    "dgrad=True needs grouped-nf4-gemm>=0.7.0 (below the current [fast] floor in pyproject.toml, so any [fast] install has it); on older versions it is downgraded with a RuntimeWarning",
+    "Loss parity is measured against the criteria in docs/METHODOLOGY.md. It is not asserted for every dataset.",
+    "A family is in model_families only when its enable_fast_train path passes the loss-parity criteria on real weights, with the result kept in this repository. training_support records every path per family. Mixtral passed with its experts offloaded. gpt_oss is refused by every training enabler and is not listed.",
+    "gpt_oss is not a training family here. By default the loader builds its experts bare, without ExpertsLoRA, and enable_fast_train and enable_batched_train both return zero on it. Attention-only QLoRA over its frozen experts trains. Its experts train on two routes only, and neither counts as supported. The first is ExpertsLoRA's unfused reference loop behind E4B_GPTOSS_EXPERT_LORA=1. It is checked on CPU against an oracle that matches transformers and is unmeasured on hardware; enable_fast_train and enable_batched_train refuse that wrapper. The second is grouped-nf4-gemm's experimental mxfp4_qlora.ExpertsMxfp4LoRA, under the mxfp4-moe-training-and-residency capability.",
+    "enable_batched_train falls back to the reference forward, call by call, above _PAD_WASTE_LIMIT (engines/batched.py). The patch count stays positive while some or all layers run the per-expert loop on some steps. In our parity test the kernel ran on every layer only for Mixtral's eight-expert and Granite's forty-expert shapes. The OLMoE, Qwen3 and Gemma-4 runs were ruled invalid because the fallback was not counted then. batched_fallback_stats(model) now reports it. Check that the kernel ran, not the return value alone.",
+    "enable_fast, enable_fast_train and enable_batched_train raise EpilogueContractError on a wrapper whose base does not use the stock epilogue, act(gate)*up. Computing that silently would be wrong for a base that applies biases, clamps or another gating rule. This protects gpt-oss. DeepSeek-V4 supplies its epilogue through _apply_gate and is accepted.",
+    "Training was compared with Unsloth 2026.9.2 on 2026-09-05 and 2026-09-06, each time on one rented RTX 5090 with one dataset. Both frameworks ran in a training loop of ours, not under Unsloth's own trainer. In the 2026-09-05 run on Qwen3-30B-A3B, held-out loss was comparable at 60 steps, but the 200-step curve favours Unsloth: its held-out loss was lower at the end (0.2713 against 0.2881), while this package's flattened from step 60. The cause is not established. On Mixtral-8x7B, Unsloth's time per step was 0.361 of this package's; this package trained with its experts offloaded, at about one-ninth of Unsloth's peak GPU memory. At matched settings, every later comparison had Unsloth 2026.9.14 peaking lower in GPU memory. These runs do not show that either library is faster in general. In the newest comparison, on 2026-12-24 with Qwen3-30B-A3B on one RTX 5090, Unsloth 2026.12.16 was faster than this package. docs/STATUS.md has the figures.",
+    "Attention projections are chosen by module structure, never by family name. This covers add_attention_lora and TRAIN_ATTN_4BIT / quantize_attention_projections_4bit. q_proj, k_proj and o_proj must be supported linear layers. v_proj may be a supported linear layer, absent or None (Gemma-4's attention_k_eq_v layers). The expected count is len(candidates) from detect_attention_projections, never 4 * n_layers. A layer with q_proj and o_proj but no k_proj is refused. So is a projection that carries a bias (gpt-oss). Gemma-4 with 4-bit attention is supported since 2026-09-24: all 115 projections convert and the runs are valid. Its result is compared with the model's own noise floor, measured by running the reference against reordered runs of itself, instead of a constant band of 0.05. Against that floor, the fused path cannot be told apart from the reordering noise.",
+    "Double-quantized expert absmax is the default for resident training, in the CLI trainer and in enable_fast_train (compress_expert_absmax_(model) in code). It stores the fp32 absmax of each ExpertsLoRA-wrapped NF4 stack, one fp32 per 64 weights, in bitsandbytes' nested form: quantize_4bit(compress_statistics=True)'s offset, 8-bit codes and one fp32 per 256 values. That is about a quarter of the bytes. The absmax values change: lossy against fp32, identical to bitsandbytes' double-quant. E4B_ABSMAX_DQ=0, or enable_fast_train(model, absmax_dq=False), turns it off, and with it off nothing changes. For python -m experts4bit_qlora.train, E4B_ABSMAX_DQ=1 requires it: the run is refused with OFFLOAD_EXPERTS=1 or TRAIN_ARENA, or when the model cannot be compressed. It is for resident training only. enable_fast_train and the ExpertsLoRA reference loop expand one layer's absmax as they need it. Expert offload, enable_batched_train, the hot, cold, pipelined, hybrid and NVMe engines, and the gpt-oss and DeepSeek-V4 per-expert forwards refuse a compressed model (AbsmaxCompressedError). Attach those engines before enable_fast_train. Its step cost and memory have been measured; the defaults table in docs/STATUS.md names the results.",
+    "The activation line of estimate_qlora_footprint is a stated heuristic, not a measurement. The estimate excludes the CUDA context and allocator fragmentation. Compare it with a measured peak before you trust it on a new card or recipe. By default it prices the stock accumulation loop. For engines.layer_major.layer_major_step, pass layer_major_microbatches (the count, or each micro-batch's tokens when they differ), the step's moe_group and card_bytes. Without them it can be several GB short. With them it was above the peak in one test: eight steps of equal lengths on Qwen3-30B-A3B with offloaded experts. Mixed lengths, other models and resident experts have not been measured. The price can fall as the tokens rise. For the stock loop it is the price of the most expensive length up to the one you give; fixed_length=True prices that length alone. A layer-major step needs each length you will run. torch's adamw is priced as one parameter group. If your groups are smaller, pass optimizer_copy_bytes, the largest group's bytes. The function touches no device. Without compute_capability it prices the cuBLAS workspaces at a card-independent bound, and the frozen projections' GEMMs as grouped-nf4-gemm's fused kernels run them. Pass compute_capability (and torch_version, this process's torch by default) to price torch's own workspaces on that card and the GEMM route that GNF4_TRAIN_GEMM=auto takes there. On sm_90 that is the grouped_mm route, which dequantizes the present experts to bf16 for each call."
    ],
    "status": "supported",
    "training_support": {
@@ -1862,14 +1879,14 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
   },
   {
    "id": "run-moe-larger-than-vram",
-   "problem": "The quantised experts still do not fit the GPU: run a Mixture-of-Experts model larger than VRAM by keeping experts resident somewhere else and streaming them per layer.",
+   "problem": "The quantised experts still do not fit on the GPU. Run a Mixture-of-Experts model larger than VRAM by keeping the experts somewhere else and streaming them layer by layer.",
    "symptoms": [
     "MoE larger than VRAM",
     "experts fit in CPU RAM but not on the GPU",
     "which residency engine should I use",
     "hot experts in VRAM, cold experts on the host"
    ],
-   "solution": "load_moe_4bit_streaming(..., offload=True) homes each layer's frozen 4-bit experts in pinned host RAM and streams one layer at a time (prefetch=True overlaps); enable_dense_offload streams the dense side; hot_sets_from_profile picks the resident experts by routing frequency; enable_pipelined_residency trades spare VRAM for speed at serve time. In training, layer_major_step runs one step's micro-batches layer by layer, so each offloaded layer is staged once per step instead of once per micro-batch: its speed with enable_fast_train(dgrad=True) under offload is claims e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18, e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18 (Qwen3-30B-A3B) and e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18 (Mixtral-8x7B); from the CLI trainer at its default recipe (OFFLOAD_EXPERTS=1 LAYER_MAJOR=1) it is claim e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18.",
+   "solution": "load_moe_4bit_streaming(..., offload=True) keeps each layer's frozen 4-bit experts in pinned host RAM and streams one layer at a time (prefetch=True overlaps the transfers). enable_dense_offload streams the dense side. hot_sets_from_profile picks the experts that stay on the card by routing frequency. enable_pipelined_residency trades spare VRAM for speed when serving. In training, layer_major_step runs one step's micro-batches layer by layer, so each offloaded layer is staged once per step instead of once per micro-batch. Its speed has been measured under offload with enable_fast_train(dgrad=True), on Qwen3-30B-A3B and Mixtral-8x7B, and from the CLI trainer with OFFLOAD_EXPERTS=1 LAYER_MAJOR=1. docs/STATUS.md has the figures.",
    "modes": [
     "offload",
     "inference",
@@ -1940,22 +1957,22 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18"
    ],
    "limitations": [
-    "enable_pipelined_residency patches an ExpertsLoRA wrapper's base and only runs when the wrapper delegates (eval mode, no_grad, an adapter that contributes nothing): assert the count and check the served path",
-    "enable_hot_residency is deprecated since 0.6.2",
-    "Speed absolutes depend on the host link; only ratios travel between hosts (claim e4b.host.ratios-travel-absolutes-do-not)"
+    "enable_pipelined_residency patches the base of an ExpertsLoRA wrapper. It runs only when the wrapper delegates to that base: in eval mode, under no_grad, with an adapter that contributes nothing. Check the returned count, and check the path that serves.",
+    "enable_hot_residency is deprecated since 0.6.2.",
+    "Absolute speeds depend on the host link. Only ratios carry over between hosts."
    ],
    "status": "supported"
   },
   {
    "id": "offload-moe-experts-to-cpu-or-nvme",
-   "problem": "Experts do not even fit host RAM: serve or train from an on-disk expert arena (NVMe) with a pinned-DRAM hot tier.",
+   "problem": "The experts do not fit in host RAM either. Serve or train from an expert arena on an NVMe drive, with a hot set pinned in DRAM.",
    "symptoms": [
     "offload MoE experts to NVMe",
     "experts fit on NVMe but not in CPU RAM",
     "expert arena",
     "stream experts from disk during training"
    ],
-   "solution": "Bake the experts into an arena with grouped-nf4-gemm (nvme_bake_nf4 for NF4, the relocation bake for native MXFP4), then enable_nvme_residency (serving), enable_mxfp4_nvme_residency (native MXFP4 serving) or enable_nvme_train_residency (training, gradient checkpointing required) serve each layer's cold experts from the arena while hot_rows stay pinned in DRAM.",
+   "solution": "Bake the experts into an arena with grouped-nf4-gemm: nvme_bake_nf4 for NF4, the relocation bake for native MXFP4. Then attach an engine: enable_nvme_residency for serving, enable_mxfp4_nvme_residency for native MXFP4 serving, or enable_nvme_train_residency for training, which requires gradient checkpointing. The engine serves each layer's cold experts from the arena while hot_rows stay pinned in DRAM.",
    "modes": [
     "offload",
     "serving",
@@ -2014,9 +2031,9 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "e4b.serve.deepseek-v4"
    ],
    "limitations": [
-    "The training arena is a separate GPU-side bake (grouped-nf4-gemm's nvme_bake_nf4); e4b.open.tr2-repro-gap, reproducing the TR2 training receipt, is still open in the register (docs/STATUS.md)",
-    "enable_nvme_train_residency refuses hot_rows below the expert count and requires gradient checkpointing",
-    "NVMe residency is a batch-throughput path; cold-expert latency is bounded by the device link"
+    "The training arena is a separate bake that runs on a GPU: grouped-nf4-gemm's nvme_bake_nf4. Reproducing the earlier training result on the arena from published files is still open (e4b.open.tr2-repro-gap in docs/STATUS.md).",
+    "enable_nvme_train_residency requires gradient checkpointing and refuses hot_rows below the expert count.",
+    "NVMe residency is a path for batch throughput. The latency of a cold expert is bounded by the device link."
    ],
    "status": "supported"
   },
@@ -2029,7 +2046,7 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "faster MoE decode than the per-expert loop",
     "is the quantised serving path at parity with the model"
    ],
-   "solution": "Two surfaces. The measured decode path is the paged runner (PagedModelRunner: paged fp8 KV cache and paged attention) with the experts on grouped-nf4-gemm's kernels -- NF4 experts on the grouped GEMM (enable_fast is the library entry point for that kernel; the harness attaches it through its residency engines), int4-b32 experts through enable_serve_experts_int4, and the opt-in calibrated int4 attention/head, fused glue rounds and router epilogue -- exercised by the in-tree bench harness bench/hybrid-g9/step_decomp.py, which produced the throughput and parity claims. The HTTP shim (python -m experts4bit_qlora.serve) is a reference-path deployment: load_moe_4bit_streaming with the experts streamed from pinned host RAM by default, stock model.generate, per-expert LoRA adapters hot-swapped per request; it attaches a kernel-backed engine only under E4B_RESIDENCY=pipelined and does not use the paged runner or enable_fast.",
+   "solution": "There are two ways to serve. The measured decode path is the paged runner, PagedModelRunner, with a paged fp8 KV cache and paged attention. Its experts run on grouped-nf4-gemm's kernels: NF4 experts on the grouped GEMM, or int4-b32 experts through enable_serve_experts_int4. enable_fast is the library entry point for the grouped GEMM; the benchmark harness attaches it through its residency engines. Calibrated int4 attention and head, fused glue rounds and the router epilogue are opt-in. The in-tree harness bench/hybrid-g9/step_decomp.py exercises this path and produced the throughput and parity results. The HTTP shim, python -m experts4bit_qlora.serve, is a reference-path deployment. It loads with load_moe_4bit_streaming, streams the experts from pinned host RAM by default, calls the stock model.generate and hot-swaps per-expert LoRA adapters per request. It attaches a kernel-backed engine only under E4B_RESIDENCY=pipelined, and it does not use the paged runner or enable_fast.",
    "modes": [
     "serving",
     "inference"
@@ -2133,28 +2150,29 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "e4b.serve.p115.fused-stack-combined.qwen3.5090.2026-10-08",
     "e4b.serve.p123.default-decode-census.qwen3.5090.2026-10-09",
     "e4b.serve.p125.int4-attn-calib-default.qwen3.5090.2026-10-09",
-    "e4b.serve.p127.launch-bound-glue.qwen3.5090.2026-10-09"
+    "e4b.serve.p127.launch-bound-glue.qwen3.5090.2026-10-09",
+    "e4b.parity.gemma4.no-reference"
    ],
    "limitations": [
-    "Not a general-purpose vLLM replacement: on the same box with identical prompt token ids vLLM 0.30.0 decodes faster than this package's current int4 stack at both B=1 and B=16 (claims e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b1.5090.2026-09-22, e4b.serve.h2h.vllm-0.30.0.p58.qwen3.b16.5090.2026-09-22), bounded to graph decode on one RTX 5090 box with one prompt set; quality quoted, never equated; the 2026-09-05 comparison against vLLM 0.28.0 and the NF4 control (e4b.serve.h2h.vllm-0.28.0.qwen3.5090.2026-09-05) is history",
-    "Gemma-4 has no quality instrument at this resolution (claim e4b.parity.gemma4.no-reference); gpt-oss raw-text perplexity cannot rank arms",
-    "Granite's int4-expert rows fail the registered K8 budget (claim IDs carry the numbers); its licensed stack keeps NF4 experts with the folds and epilogue (e4b.serve.census.bo7.granite.b1.5090.2026-09-05, licensed by e4b.serve.buildout.granite.b1.5090.2026-09-04); the per-family positions the census quotes are in docs/STATUS.md -- Qwen3's licensed stack is the streamed calibrated pack (e4b.serve.buildout.bo6c.qwen3.all-calibexp-streamed-64k.k8.2026-09-05), OLMoE's and Mixtral's position is NF4, Gemma-4's is the exact round-1 fold on NF4 with no quality instrument, gpt-oss's is its NF4 reference arm",
-    "Single-stream speed absolutes are measured-private where the register says so; ratios travel, absolutes do not",
-    "The licensed Qwen3 int4 expert pack travels as bytes: the streamed 64k calibration reproduced it byte-for-byte on one box and across boxes and a release boundary (claims e4b.serve.p55x.qwen3.pack-deterministic-samebox.2026-09-22, e4b.serve.p55x.qwen3.pack-reproduces-crossbox.2026-09-22), and loaded back by fingerprint it passes the registered gate on both texts (e4b.serve.p55x.qwen3.all-calibexp-streamed-64k.k8.2026-09-22); P37's divergent pack, which failed on C4 validation (e4b.serve.h2h.vllm-0.28.0.qwen3.5090.2026-09-05.gate), was an outlier. The fingerprint covers the experts only: the calibrated attention projections are re-derived on every load, and with RTN attention the same pinned experts fail C4 validation (e4b.serve.p55x.qwen3.rtn-attn.k8.2026-09-22) -- tracked as issue #674",
-    "estimate_serve_footprint prices serve_paged.build_engine's all-VRAM placement and the solver's VRAM/DRAM/NVMe tiers as the server builds them without a routing profile; its prefill/decode working set is a stated heuristic, and CUDA graph pools, the prefill graph's pool, the CPU tier's compute buffers, the CUDA context and fragmentation are excluded. It has been checked on two cards only (lane P109's Qwen3-30B-A3B receipts on an RTX 5090, OLMoE-1B-7B on an RTX A2000 at both placements), where it sat slightly under the measured allocator peak; the CHANGELOG gives the figures"
+    "This is not a general-purpose replacement for vLLM. vLLM was faster in the measured Qwen decode comparison. docs/STATUS.md has the figures.",
+    "Gemma-4 has no quality measure at this resolution. For gpt-oss, raw-text perplexity cannot rank configurations.",
+    "Granite's int4 experts fail the quality test. Its accepted configuration keeps NF4 experts with the folds and epilogue. docs/STATUS.md gives the configuration quoted for each model. Qwen3's accepted configuration is the streamed calibrated pack. OLMoE and Mixtral are quoted on NF4. Gemma-4 is quoted on the exact round-1 fold on NF4, with no quality measure. gpt-oss is quoted on its NF4 reference.",
+    "Where docs/claims.json says measured-private, an absolute single-stream speed rests on evidence that is not published. Ratios carry over between machines; absolute speeds do not.",
+    "The accepted Qwen3 int4 expert pack is reproducible as bytes. The streamed 64k calibration reproduced it byte for byte on one machine, across machines and across a release boundary. Loaded back by fingerprint, it passes the quality test on both texts. An earlier pack that diverged and failed on C4 validation was an outlier. The fingerprint covers the experts only. The calibrated attention projections are re-derived on every load. With RTN attention the same pinned experts fail C4 validation; this is tracked as issue #674.",
+    "estimate_serve_footprint prices two placements as the server builds them without a routing profile: serve_paged.build_engine's all-VRAM placement, and the solver's split across VRAM, DRAM and NVMe. Its prefill/decode working set is a stated heuristic. It excludes CUDA graph pools, the prefill graph's pool, the CPU-side compute buffers, the CUDA context and fragmentation. It has been checked on two cards only: Qwen3-30B-A3B on an RTX 5090, and OLMoE-1B-7B on an RTX A2000 at both placements. There it sat slightly under the measured allocator peak. The CHANGELOG gives the figures."
    ],
    "status": "supported"
   },
   {
    "id": "mxfp4-moe-training-and-residency",
-   "problem": "Work with models whose experts are released as native MXFP4 (gpt-oss, DeepSeek-V4): load them faithfully, keep the released bytes in an NVMe arena, train on them, and serve them without re-quantisation.",
+   "problem": "Some models release their experts in native MXFP4 (gpt-oss, DeepSeek-V4). Load them faithfully, keep the released bytes in an NVMe arena, train on them and serve them without re-quantisation.",
    "symptoms": [
     "gpt-oss MXFP4 experts",
     "DeepSeek-V4 expert arena",
     "QLoRA on an MXFP4 checkpoint",
     "serve MXFP4 experts from the released bytes"
    ],
-   "solution": "The loader dequantises MXFP4 (e2m1 blocks + e8m0 scales) bit-identically to the reference; enable_mxfp4_nvme_residency relocates the released bytes into an arena and serves them through grouped-nf4-gemm's native MXFP4 kernels; enable_nvme_train_residency trains against an MXFP4 arena; the native MXFP4 expert store for the paged engine is an opt-in lane.",
+   "solution": "The loader dequantises MXFP4 (e2m1 blocks and e8m0 scales) bit-identically to the reference. enable_mxfp4_nvme_residency relocates the released bytes into an arena and serves them through grouped-nf4-gemm's native MXFP4 kernels. enable_nvme_train_residency trains against an MXFP4 arena. The native MXFP4 expert store for the paged engine is opt-in. Both arena functions refuse gpt-oss; see the limitations.",
    "modes": [
     "inference",
     "training",
@@ -2211,11 +2229,11 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
     "e4b.train.parity.tp1.gptoss.mxfp4.2026-09-05"
    ],
    "limitations": [
-    "A uniform int4 grid cannot hold e2m1 levels: re-quantising MXFP4 experts to int4-b32 fails the quality gate (docs/STATUS.md)",
-    "gpt-oss raw-text perplexity is not an instrument for ranking an exact arm against a noisy one; the native store's speed is quoted with its quality gate open (docs/SERVING-THROUGHPUT.md)",
+    "Re-quantising MXFP4 experts to int4-b32 fails the quality test, because a uniform int4 grid cannot hold e2m1 levels (docs/STATUS.md).",
+    "For gpt-oss, raw-text perplexity cannot rank an exact configuration against a noisy one. The native store's speed is quoted with its quality test still open (docs/SERVING-THROUGHPUT.md).",
     "MXFP4 arena training needs grouped-nf4-gemm>=0.12.0 (F8_E8M0 scales), below the current [fast] floor in pyproject.toml",
-    "gpt-oss expert training is EXPERIMENTAL and unlicensed. Lane tp1 (bench/train-parity-20260905/tp1/) ran grouped-nf4-gemm's run_mxfp4_20b_qlora (mxfp4_qlora.ExpertsMxfp4LoRA over the released e2m1/e8m0 bytes, faithful clamped GLU and biases) on its own text: the step-0 canary against transformers' dequant path passed, provenance pre == post held over every native expert tensor, and the loss fell -- the row is e4b.train.parity.tp1.gptoss.mxfp4.2026-09-05. No parity pair exists, the run is never compared to the e4b arms, and nothing licenses it; the e4b enablers refuse gpt-oss (zero patched), and the arena_train=True wrap of gpt-oss computes a generic epilogue without the per-expert biases and clamp -- do not train gpt-oss experts through it",
-    "enable_mxfp4_nvme_residency REFUSES bias-carrying (gpt-oss-shaped) modules (#402): it passed no biases and defaulted to the DeepSeek-V4 epilogue, so binding a gpt-oss stack to a native-byte arena computed an unfaithful forward (#397); the native MXFP4 store for gpt-oss serving is the paged engine's route (enable_serve_experts_int4 on gpt-oss), and gpt-oss training against an arena has no route -- training_support.gpt_oss.nvme_train is refused, with that code reference"
+    "gpt-oss expert training is experimental and does not count as supported. One run used grouped-nf4-gemm's run_mxfp4_20b_qlora (mxfp4_qlora.ExpertsMxfp4LoRA over the released e2m1/e8m0 bytes, with the faithful clamped GLU and biases) on its own text. Its step-0 check against transformers' dequant path passed, every native expert tensor was the same before and after, and the loss fell. No parity pair exists, and the run was not compared with this package's own training paths. This package's enablers refuse gpt-oss and patch zero modules. The arena_train=True wrap of gpt-oss computes a generic epilogue without the per-expert biases and clamp. Do not train gpt-oss experts through it.",
+    "enable_mxfp4_nvme_residency refuses modules that carry biases, as gpt-oss's do. Before that refusal it passed no biases and defaulted to the DeepSeek-V4 epilogue, so a gpt-oss stack bound to a native-byte arena computed an unfaithful forward. For gpt-oss serving, the native MXFP4 store is the paged engine's route (enable_serve_experts_int4 on gpt-oss). gpt-oss training against an arena has no route: training_support marks gpt_oss nvme_train as refused."
    ],
    "status": "experimental",
    "training_support": {
@@ -2302,22 +2320,39 @@ Register: [`../claims.json`](../claims.json). The position, **measured** (receip
 
 # Status — what this package does, what is current, what is open
 
-**As of 2026-12-24, version 0.61.0** (the version of record is `pyproject.toml`'s). This page states the current
-position in each area, with the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full
-text and evidence. The dated narrative behind these positions, with the readings they replaced and why, is
-[`STATUS-RECORD.md`](STATUS-RECORD.md).
+**As of 2026-12-24, version 0.61.0** (the version of record is `pyproject.toml`'s).
 
-Evidence words: **measured** = a run with a receipt in this repository. **measured-private** = a real run whose receipt
-is in a private audit tree, so you cannot check it from here; such numbers say so. **retired** = published, now known
-wrong, kept so the retraction is findable. **superseded** = true as measured, but a later row is the one to quote.
-Speeds are within-box readings on the named card: absolute times do not travel between hosts, and a wall-clock ratio
-can move with the host's CPU.
+The package loads Mixture-of-Experts (MoE) models in 4-bit, trains them with QLoRA and serves them on one GPU. Today:
+
+- **Fit.** OLMoE-1B-7B loads and trains in 4-bit on a 12 GB card, where the full bf16 model runs out of memory. With
+  expert offload, Qwen3-30B-A3B has trained on 12 GB and 24 GB cards.
+- **Training.** The fused path, `enable_fast_train`, is supported on every model family in the support table except
+  gpt-oss (on Mixtral, under offload).
+- **Serving.** `serve_paged` decodes under bucketed CUDA graphs by default. No serving result is quoted for Gemma-4.
+- **Experimental.** Dense execution is in development. Expert LoRA on gpt-oss is opt-in and unmeasured.
+- **Open.** Among others, a Gemma-4 load failure that we did not reproduce, and a memory estimate that was below some
+  measured training peaks.
+
+Each section gives its results with their conditions, also where another library is faster. The ids in backticks point
+into [`docs/claims.json`](claims.json), which holds every claim's full text and evidence.
+[`STATUS-RECORD.md`](STATUS-RECORD.md) has the dated history.
+
+Status words: **measured** means the run's record is in this repository. **measured-private** means a real run whose
+record is private, so you cannot check it from here; such numbers say so. **retired** means published, now known to be
+wrong, and kept so the retraction can be found. **superseded** means true as measured, but a later row is the one to
+quote.
+
+Speeds compare runs on one machine, on the card named. Absolute times do not carry over to another machine, and a
+wall-clock ratio can change with the machine's CPU.
 
 ---
 
 ## What you get today
 
 ### Fit and memory
+
+This section shows which models fit on which card, and at what peak memory. Most entries use expert offload, which
+keeps the experts in host RAM or on disk. The last two cover dense execution, which is still in development.
 
 **It fits, and it trains, on a 12 GB card.** Full bf16 OLMoE-1B-7B runs out of memory on a 12 GB card; in 4-bit it
 loads at 4.70 GB and trains under 8 GB, and the streaming loader never materialises the bf16 model in CPU or GPU RAM.
@@ -2515,6 +2550,9 @@ on e4b and ×1.23 Unsloth's energy per step. `e4b.train.h2h.unsloth.qwen3.h100.r
 
 ### Training support per family
 
+This section says which training path works on which model family. It starts with the path we recommend, then gives
+the support table. The last two entries compare the fused path's gradients with the reference's.
+
 **Reach for the fused path: `enable_fast_train(model, dgrad=True)`.** Across two 30B-class MoEs, five datasets each,
 200 steps per cell, it runs 1.52–1.81× faster per step at 0.75–0.81× peak VRAM and 0.80–0.92× energy, with loss parity
 and the frozen 4-bit stack bit-identical. `e4b.train.flagship-matrix`
@@ -2572,6 +2610,9 @@ reading there. Step 0 only, at one fixture, one card per family.
 `e4b.parity.rlg.fused-train-grad-locked.qwen36.l40s.2026-12-17` ([results](../bench/rlg/RESULTS-rlg-families.md))
 
 ### Training defaults and opt-ins
+
+This section goes through the training settings. Each entry says whether a setting is on by default and what was
+measured for it. Some entries record experiments that changed no default.
 
 **`enable_fast_train`'s defaults each come from a registered A/B** on Qwen3-30B-A3B on one RTX 5090 (table below).
 Five earlier step-time changes (one host sync per MoE layer pass, the lean LoRA delta, the tile rule, fused RMSNorm,
@@ -2700,6 +2741,10 @@ adapter file. Its quality is not settled: lane EAD could not compare the designs
 adapters alone did nearly as well (CANNOT_TELL; [results](../bench/ead/RESULTS-ead.md)).
 
 ### Serving
+
+This section gives the serving results: decode speed, the quality checks, and the measurement behind each default.
+Most were measured on Qwen3-30B-A3B on one RTX 5090; other models and cards are named where they were measured. The
+comparisons with vLLM and bitsandbytes are here too.
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
 of two pairs) and 9.020× with one (Qwen3-30B-A3B NF4, one RTX 5090), at no measurable quality cost (+0.00036 nats
@@ -3060,7 +3105,7 @@ tokens had too few flips within one layer to read, on either card.
 | PyTorch's reentrant checkpoint | `enable_fast_train` (a `Trainer` with `gradient_checkpointing=True` re-enables Hugging Face's) | `E4B_CKPT_OFFLOAD=0` | `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81` |
 | chunked held-out loss | `enable_fast_train` | `E4B_CHUNKED_EVAL_LOSS=0` | `e4b.train.chunked-eval-loss.packed-4k.5090.2026-10-07` |
 | expert combine over row chunks | `enable_fast_train` | `E4B_COMBINE_CHUNK=0` | `e4b.train.combine-row-chunks.packed-4k.5090.2026-10-07` |
-| hybrid training's gate_up input gathered from the token rows, so the fp32 copy with one row per (token, expert) is never built (one layer's forward allocates 63.03 to 65.59 MiB less, with the same output bytes and adapter gradients; the gradient to the layer input moves by at most 4.72e-3, about what `rows` moves against itself; read on Qwen3-30B-A3B at bf16 on a fixture of 1,024 tokens on Blackwell, Hopper and Ada; a compute dtype other than bf16, fp16 or fp32 keeps `rows`, recorded in `hybrid_train_stats`). **Scope, Mixtral-8x7B:** a training run's loss under `tokens` departs from `rows` beyond lane HTG's registered P5 bar (0.01 on the largest gap between the two arms' losses at the same step, over eight steps). Each box is read alone, since the adapters' starting values differ between card models: the gap was 0.0430 on an L40S at 1,024 tokens (two hosts, the same losses on both), 0.3844 on an H100 NVL at 1,024 tokens and 0.0137 on an H100 NVL at 4,096. On every box each arm repeated its own losses exactly and the arms parted from step 3, so the gap is the arms' difference, not noise (`htg-mixtral-l40s-1`, `htg-mixtral-l40s-2`, `htg-mixtral-h100nvl-1`, `htg4k-mixtral-h100nvl-5`; their rows are in #2236). The per-layer readings (P1 to P4) held on all four and still hold. Lane MNULL (#2238) then read the gap against a valid rounding change, on one L40S, Mixtral-8x7B at 1,024 random token ids, 8 steps and three seeds (`mnull-step-mixtral-l40s-1`): there the 8-step losses under `tokens` part from those under `rows` by no more than three times what a different valid rounding of the same gradient does (`G_B` 0.0819, `G_N` 0.1151, the medians over the seeds of each one's largest 8-step gap from `rows`; P1 HELD), and that rounding alone parts them by more than HTG's 0.01 (P2 HELD). So in that regime the gap is no evidence of a token-gather defect, and HTG's 0.01 bar is below Mixtral's own sensitivity to a valid rounding change of that kind. MNULL's reading covers that regime only: not the 4,096-token fixture, other cards, text batches or longer training. `rows` keeps the old trajectory. The default moves on Mixtral by the owner's decision; no mechanism is claimed | `enable_hybrid_train` | `E4B_HYBRID_TRAIN_GATHER=rows` | `e4b.train.htg.token-gather.qwen3.5090.2026-12-16`, `e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` |
+| hybrid training's gate_up input gathered from the token rows, so the fp32 copy with one row per (token, expert) is never built (one layer's forward allocates 63.03 to 65.59 MiB less, with the same output bytes and adapter gradients; the gradient to the layer input moves by at most 4.72e-3, about what `rows` moves against itself; read on Qwen3-30B-A3B at bf16 on a fixture of 1,024 tokens on Blackwell, Hopper and Ada; a compute dtype other than bf16, fp16 or fp32 keeps `rows`, recorded in `hybrid_train_stats`). **Scope, Mixtral-8x7B:** a training run's loss under `tokens` departs from `rows` beyond lane HTG's registered P5 bar (0.01 on the largest gap between the two arms' losses at the same step, over eight steps). Each box is read alone, since the adapters' starting values differ between card models: the gap was 0.0430 on an L40S at 1,024 tokens (two hosts, the same losses on both), 0.3844 on an H100 NVL at 1,024 tokens and 0.0137 on an H100 NVL at 4,096. On every box each arm repeated its own losses exactly and the arms parted from step 3, so the gap is the arms' difference, not noise (`htg-mixtral-l40s-1`, `htg-mixtral-l40s-2`, `htg-mixtral-h100nvl-1`, `htg4k-mixtral-h100nvl-5`; their rows are in #2236). The per-layer readings (P1 to P4) held on all four and still hold. Lane MNULL (#2238) then read the gap against a valid rounding change, on one L40S, Mixtral-8x7B at 1,024 random token ids, 8 steps and three seeds (`mnull-step-mixtral-l40s-1`): there the 8-step losses under `tokens` part from those under `rows` by no more than three times what a different valid rounding of the same gradient does (`G_B` 0.0819, `G_N` 0.1151, the medians over the seeds of each one's largest 8-step gap from `rows`; P1 HELD), and that rounding alone parts them by more than HTG's 0.01 (P2 HELD). So in that regime the gap is no evidence of a token-gather defect, and HTG's 0.01 bar is below Mixtral's own sensitivity to a valid rounding change of that kind. MNULL's reading covers that regime only: not the 4,096-token fixture, other cards, text batches or longer training. `rows` keeps the old trajectory. The default moves on Mixtral by a project decision; no mechanism is claimed | `enable_hybrid_train` | `E4B_HYBRID_TRAIN_GATHER=rows` | `e4b.train.htg.token-gather.qwen3.5090.2026-12-16`, `e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` |
 | fused q/k/v training projection (Qwen3-MoE, NF4 attention with adapters; 0.868–0.906 of the step on two RTX 5090 hosts (medians of two draws), 13.9–14.6 % fewer launches, about 24 MB; `disable_fast_train` restores the three projections) | `enable_fast_train` | `E4B_TRAIN_FUSE_QKV=0` | `e4b.train.p129.fused-qkv.qwen3.5090.2026-10-10.am81`, `e4b.train.p129.fused-qkv.second-host.5090.2026-10-10.am81` |
 | bucketed LoRA-delta padding, compact | grouped-nf4-gemm | `NF4_QLORA_PAD_BUCKETS=0`, `NF4_QLORA_COMPACT_BUCKETS=0` | `e4b.train.pad-buckets.auto.default-decision.5090.2026-10-06`, `e4b.train.compact-buckets.packed-4k.5090.2026-10-07` |
 | bucketed CUDA-graph decode (sm_89+) | `serve_paged` | `E4B_PAGED_GRAPHS=0` | `e4b.serve.p109.decode-graphs-vs-eager-default.qwen3.5090.2026-10-03`, `e4b.serve.p110.graph-arithmetic-quality.qwen3.5090.2026-10-03` |
@@ -3088,71 +3133,81 @@ tokens had too few flips within one layer to read, on either card.
 
 ## What changed
 
-Superseded and retired readings are not repeated here. The register keeps each with its successor or its reason, and
-[`STATUS-RECORD.md`](STATUS-RECORD.md) keeps the dated account. The retractions most often met elsewhere:
+This page does not repeat results that were superseded or retired. The claims register, [`claims.json`](claims.json),
+keeps each one with the result that replaced it or the reason it was withdrawn.
+[`STATUS-RECORD.md`](STATUS-RECORD.md) keeps the dated account. These are the retractions you are most likely to meet
+elsewhere:
 - The 13.47× training speedup is retired (`e4b.retired.13.47x-training-speedup`): transformers v5 fused the per-expert loop upstream, so roughly half the multiple is now upstream's work.
 - "vLLM 6.31× ahead" is retired (`e4b.retired.vllm-6.31x-ahead`): template prompts on a different box.
-- "The fp8 paged KV cache costs +0.047 ppl on Qwen3" is retired (`e4b.retired.fp8-kv-cost`): +0.0058 nats, below the model's own floor.
-- The pre-registered KL gate is retired (`e4b.retired.kl-gate-threshold`): its first measurement rejected NF4 experts, which this package ships.
-- Granite's "302 tok/s, ×1.59 with int4 experts" is retracted: those experts cost +0.063 ppl, over the 0.05-ppl gate.
+- "The fp8 paged KV cache costs +0.047 ppl on Qwen3" is retired (`e4b.retired.fp8-kv-cost`). That figure is +0.0058 nats, which is below the model's own floor.
+- The pre-registered KL gate is retired (`e4b.retired.kl-gate-threshold`). Its first measurement rejected NF4 experts, which this package ships.
+- Granite's "302 tok/s, ×1.59 with int4 experts" is retracted. Those experts cost +0.063 ppl, over the 0.05-ppl gate.
 
 ---
 
 ## What is open
 
-- **#344:** Gemma-4 failed to load on 2 of 6 rented hosts; lane P55 did not reproduce it on the current loader, and
-  `E4B_LOAD_SYNC_DEBUG=1` now binds a fault to a load stage. `e4b.open.gemma4-load-fault`
-- **gpt-oss expert LoRA is opt-in and unmeasured**: `ExpertsLoRA`'s unfused reference loop (`E4B_GPTOSS_EXPERT_LORA=1`,
-  CPU-graded against a transformers-matching oracle); grouped-nf4-gemm's `ExpertsMxfp4LoRA` route is experimental.
-- **`enable_batched_train`'s envelope** (which shapes reach its kernel) is unmeasured; `batched_fallback_stats(model)`
-  counts the fallback.
-- **#728:** the int4 attention projections' int8 activation step is unpriced, and so is the int8 step at B = 16.
-- **The B=16 expert GEMV** runs at about 77 % of #564's byte roofline at real routing, about 1.4 ms/step of headroom,
-  but no lever is licensed. `e4b.serve.p57.qwen3.b16.distinct-experts.5090.2026-09-22`,
+- **#344:** Gemma-4 failed to load on 2 of 6 rented hosts. A later test, P55, did not reproduce it on the current
+  loader. `E4B_LOAD_SYNC_DEBUG=1` now ties a fault to a load stage. `e4b.open.gemma4-load-fault`
+- **gpt-oss expert LoRA is opt-in and unmeasured.** It is `ExpertsLoRA`'s unfused reference loop
+  (`E4B_GPTOSS_EXPERT_LORA=1`), checked on CPU against a reference that matches transformers. The `ExpertsMxfp4LoRA`
+  route in grouped-nf4-gemm is experimental.
+- **`enable_batched_train`'s reach is unmeasured:** we have not measured which shapes reach its kernel.
+  `batched_fallback_stats(model)` counts the fallback.
+- **#728:** the cost of the int8 activation step in the int4 attention projections has not been measured. Neither has
+  the int8 step at B = 16.
+- **The B=16 expert GEMV** runs at about 77 % of #564's byte roofline at real routing. That leaves about 1.4 ms/step of
+  headroom, but no change that would use it has been approved. `e4b.serve.p57.qwen3.b16.distinct-experts.5090.2026-09-22`,
   `e4b.serve.p61.qwen3.b16.expert-gemv-cost-split.5090.2026-09-23`
-- **The residency cold-cost model** under-predicts the pipelined engine's gather by 1.57–2.02× on a PCIe gen 4 link;
-  the follow-up is filed against grouped-nf4-gemm's `kernel/cold_deadline.py`.
+- **The residency cold-cost model** under-predicts the pipelined engine's gather by 1.57–2.02× on a PCIe gen 4 link.
+  The follow-up is filed against grouped-nf4-gemm's `kernel/cold_deadline.py`.
   `e4b.serve.p66.qwen3.pipelined-gather-over-cold-deadline.5090.2026-09-24`
-- **P37's divergent pack:** four builds on at least three boxes produce the licensed pack byte for byte; why P37's host
-  built a different one is unexplained, and no open issue carries it.
-- **Open register rows:** reproducing the TR2 training receipt from published artifacts (`e4b.open.tr2-repro-gap`);
-  int8-offload's best training eval, confounded by an evaluator offset (`e4b.open.int8-offload-confounded`).
-- **Open campaigns:** training #835, serving #846, single-stream decode #1313. P127 read: its launch-bound glue changes (Phase 1,
+- **P37's different pack:** four builds on at least three machines produce the licensed pack byte for byte. Why P37's
+  machine built a different one is unexplained, and no open issue tracks it.
+- **Open rows in the claims register:** reproducing the TR2 training result from published artifacts
+  (`e4b.open.tr2-repro-gap`), and int8-offload's best training eval, which is confounded by an evaluator offset
+  (`e4b.open.int8-offload-confounded`).
+- **Open campaigns:** training #835, serving #846, single-stream decode #1313. P127's result: its launch-bound glue changes (Phase 1,
   #1448; Phase 2, #1472/#1477/#1482 with grouped-nf4-gemm #526–#530, first released in 0.45.0) decode one request
   1.1321× as fast and 16 requests 1.0156× on Qwen3-30B-A3B on an RTX 5090, bitwise identical on one schedule
   (`e4b.serve.p127.launch-bound-glue.qwen3.5090.2026-10-09`, [results](../bench/p127/RESULTS-p127.md)). #1472's kernel
   options take effect with grouped-nf4-gemm 0.45.0 or later.
-- **Held-out loss parity against Unsloth and axolotl is unread.** HP1 closed at its calibration: at 48 layers the
+- **Held-out loss parity against Unsloth and axolotl is unread.** HP1 ended at its calibration step: at 48 layers the
   shared evaluator's per-row zero-adapter gap set a tolerance of 0.044, against a 0.01 ceiling
-  ([results](../bench/hp1/RESULTS-HP1.md)). HP2 stopped at G1, because its instrument could not read the expected
+  ([results](../bench/hp1/RESULTS-HP1.md)). HP2 stopped at G1, because its instrument could not measure the expected
   margin ([results](../bench/hp2/RESULTS-HP2.md)). Neither makes a parity, ahead or behind claim. The held-out losses in
   "Training against other frameworks" above are each framework's own in-loop reading, not a shared evaluator's. HPN
-  ([design](../bench/hpn/HPN-DESIGN.md), $0 on an RTX A2000) reads where the evaluator-vs-in-loop gap comes from.
-- **`estimate_qlora_footprint` against e4b's own training peak.** As registered it under-prices 8 × 128 tokens per
-  micro-batch and fp32 adapters on all three cards read, and 32 × 128 on an H100 NVL (lane TPEAK). #2225 has since changed the
-  estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
-  estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+  ([design](../bench/hpn/HPN-DESIGN.md), on an RTX A2000) measures where the evaluator-vs-in-loop gap comes from.
+- **`estimate_qlora_footprint` against e4b's own training peak.** As recorded in the claims register, the estimate is
+  below the peak at 8 × 128 tokens per micro-batch and with fp32 adapters. That holds on all three cards tested (the
+  TPEAK test). On an H100 NVL it is also below the peak at 32 × 128. #2225 has since changed the estimate to cover the
+  items those measurements name. It leaves the allocator's rounding to the caller. No machine has run at the changed
+  estimate.
+  `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
   `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
-- **`estimate_qlora_footprint` against a layer-major step.** The default price describes the stock loop. On Qwen3-30B-A3B with offloaded
-  experts it is below the peak in five of eight `layer_major_step` cells, by up to 3.90 GB (lane OFP, one RTX 5090;
-  `e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24`, [results](../bench/ofp/RESULTS-ofp.md)). With `layer_major_microbatches` and
-  `moe_group` it is above all eight, by 0.37 to 2.76 GB, but its bounds were revised after that read and no box has run at that price.
-  Mixed lengths, other models and resident experts have no reading. Give each length a run will have, since a shorter micro-batch can need
-  more than a longer one, and `card_bytes`, since the card's size decides whether the losses run in chunks. The price now also covers the
-  optimizer's own step, which torch's `adamw` can make the peak on short rows.
-- **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
-  `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
-  bytes and is recorded, not fixed, because the file is anchored.
+- **`estimate_qlora_footprint` against a layer-major step.** The default estimate describes the stock loop. On
+  Qwen3-30B-A3B with offloaded experts it is below the peak in five of eight `layer_major_step` configurations, by up to
+  3.90 GB (the OFP test, one RTX 5090; `e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24`,
+  [results](../bench/ofp/RESULTS-ofp.md)). With `layer_major_microbatches` and `moe_group` it is above all eight, by
+  0.37 to 2.76 GB. Its bounds were revised after that measurement, and no machine has run at the revised estimate.
+  Mixed lengths, other models and resident experts have not been measured. Give it each length a run will have, since a
+  shorter micro-batch can need more than a longer one. Give it `card_bytes` too, since the card's size decides whether
+  the losses run in chunks. The estimate now also covers the optimizer's own step, which torch's `adamw` can make the
+  peak on short rows.
+- **Open items in older documents:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped
+  S10), `LAYOUT_FACTS.md` (training determinism UNKNOWN), and the footer hash of `support_matrix.md`. That hash no
+  longer matches the file's bytes. It is recorded and not fixed, because the file is anchored.
 
 ---
 
 ## Where the detail is
 
-- [`STATUS-RECORD.md`](STATUS-RECORD.md): the dated narrative to 0.50.0, every superseded reading with its reason.
-  Frozen; it is not appended to.
+- [`STATUS-RECORD.md`](STATUS-RECORD.md): the dated history up to 0.50.0, with every superseded result and its reason.
+  It is frozen: nothing is added to it.
 - [`claims.json`](claims.json) ([schema](claims-schema.md)): every claim's full text, conditions, status and evidence.
-- [`CHANGELOG.md`](../CHANGELOG.md): what each release changed and the reads behind it.
-- `bench/<lane>/RESULTS-*.md`: each lane's receipt and verdict, linked from the positions above.
+- [`CHANGELOG.md`](../CHANGELOG.md): what each release changed and the measurements behind it.
+- `bench/<lane>/RESULTS-*.md`: the recorded result and verdict of each named test or benchmark (a "lane" on this page),
+  linked from the sections above.
 - [`capabilities.json`](capabilities.json), [`SOLUTIONS.md`](SOLUTIONS.md), [`SERVING.md`](SERVING.md),
   [`SERVING-PARITY.md`](SERVING-PARITY.md) and [`METHODOLOGY.md`](METHODOLOGY.md): entry points, serving and method.
 

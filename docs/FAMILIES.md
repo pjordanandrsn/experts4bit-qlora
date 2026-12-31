@@ -37,9 +37,9 @@ From `docs/capabilities.json` (each capability's `model_families`; its status is
 
 | family | `quantize-fused-moe-experts` (supported) | `qlora-fused-moe-experts` (supported) | `run-moe-larger-than-vram` (supported) | `offload-moe-experts-to-cpu-or-nvme` (supported) | `serve-moe-on-consumer-gpu` (supported) | `mxfp4-moe-training-and-residency` (experimental) |
 |---|---|---|---|---|---|---|
-| `olmoe` | listed (1) | listed (7) | listed, no claim id | listed, no claim id | listed (4) | - |
-| `qwen3_moe` | listed, no claim id | listed (58) | listed (3) | listed, no claim id | listed (21) | - |
-| `gemma4_text` | listed, no claim id | listed (2) | listed, no claim id | - | listed (4) | - |
+| `olmoe` | listed (1) | listed (8) | listed, no claim id | listed, no claim id | listed (4) | - |
+| `qwen3_moe` | listed, no claim id | listed (61) | listed (3) | listed, no claim id | listed (21) | - |
+| `gemma4_text` | listed, no claim id | listed (5) | listed, no claim id | - | listed (5) | - |
 | `granitemoe` | listed, no claim id | listed (8) | listed, no claim id | - | listed (7) | - |
 | `gpt_oss` | listed (1) | - | listed, no claim id | listed, no claim id | listed (7) | listed (2) |
 | `mixtral` | listed, no claim id | listed (12) | listed (1) | - | listed (4) | - |

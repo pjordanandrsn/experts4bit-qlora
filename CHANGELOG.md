@@ -4,7 +4,7 @@
 
 Changes merged since the last release are one file each in [`changelog.d/`](changelog.d/); the release moves them into its section here. To add an entry, add `changelog.d/<pr-or-slug>.md`; never edit this section by hand.
 
-## 0.61.0 — 2026-12-25 — continue an interrupted training run, and silent errors fixed
+## 0.61.0 — 2026-12-31 — continue an interrupted training run, and silent errors fixed
 
 **0.61.0** needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients and `GNF4_DECODED_FROM_ROWS` need 0.54.0.
 
@@ -13,6 +13,10 @@ layers' attention adapters and gave earlier layers wrong gradients, also trainin
 
 **Fixed silent errors, newer transformers:** from 5.24, cached generation with fused attention could be wrong; from 5.25, the
 fused rotary was skipped.
+
+**Documentation:** the front page, the six guides under `docs/solutions/`, the feature descriptions in `docs/capabilities.json`
+and the opening of `docs/STATUS.md` are rewritten in plain language. Commands, code and measured numbers are unchanged. The front
+page now lists this release's changes only; earlier releases are in `CHANGELOG.md`.
 
 **Train**
 

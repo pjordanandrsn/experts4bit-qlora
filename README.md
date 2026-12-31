@@ -7,25 +7,32 @@
 
 **Quantize the experts. Train adapters. Move weights to RAM or SSD when GPU memory runs out.**
 
-**On a 12 GB card:** with `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B QLoRA-trains TC1's matched set (fp32 adapters, seq 2048,
-r 16) at micro-batch 1 × accum 8 at 10.463 GB peak allocated on an RTX A2000 12 GB, while the rest of its packed experts
-stay in pinned CPU RAM (`e4b.train.frontier.qwen3.a2000-12gb.2026-10-02`, one draw; micro-batch 2 ran out of memory on
-that shared card). [The command](#load-a-model-and-check-it) ·
-[how to read the number](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STORAGE-MODES.md#reading-the-headline-memory-numbers)
-
 Mixture-of-Experts (MoE) models keep many expert networks but activate only a few per token.
 Their fused expert weights can escape ordinary `load_in_4bit=True` loading and stay in full precision.
-This runtime loads those weights in 4-bit, trains them with QLoRA, and serves the model.
+This package loads those weights in 4-bit, trains them with QLoRA, and serves the model.
 
-**New here? [Start with Loggetta](https://github.com/pjordanandrsn/loggetta).**
-`pip install loggetta` installs this runtime and its kernels. Use `loggetta inspect` to check your machine
+**New here? [Start with Loggetta](https://github.com/pjordanandrsn/loggetta), the command-line tool for this package.**
+`pip install loggetta` installs this package and its kernels. Use `loggetta inspect` to check your machine
 and `loggetta plan` to plan supported training.
 Use this package directly when you need control over loading, training, serving, or memory placement.
 
-> **Limits.** GPU execution needs Linux and NVIDIA CUDA; the fast kernels need an sm_80+ GPU. Every measured training
-> and serving result uses one GPU per process; running one model across two or more GPUs is untested. Support varies by
-> model family and execution path. 4-bit saves memory but is not automatically faster than bf16, and vLLM was faster in the measured Qwen
-> decode comparison. [Check the fit](#check-the-fit).
+**What you need.** GPU execution needs Linux and NVIDIA CUDA. The fast kernels need an NVIDIA GPU of compute capability 8.0 or newer (sm_80+).
+The version requirements are under [Install](#install).
+
+**One measured example on a 12 GB card.** With `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B trained with QLoRA on an RTX A2000 12 GB.
+While it trained, the packed experts that were not on the card stayed in pinned CPU RAM.
+Peak allocated GPU memory was 10.463 GB in one 20-step run on 2026-10-02.
+That run used fp32 adapters, sequence length 2048, rank 16 and micro-batch 1 × accum 8.
+Other processes held 1.37 GB of that card at the start, and micro-batch 2 ran out of memory on it.
+To try expert offload yourself, see [Load a model and check it](#load-a-model-and-check-it).
+To interpret the figure, see
+[how to read the number](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/STORAGE-MODES.md#reading-the-headline-memory-numbers).
+
+> **Limits.** Every measured training and serving result uses one GPU per process. Running one model across two or
+> more GPUs is untested. Support varies by model family and execution path.
+> 4-bit saves memory but is not automatically faster than bf16. vLLM was faster in the measured Qwen
+> decode comparison, and Unsloth was faster in the newest training comparison (Qwen3-30B-A3B, one RTX 5090,
+> 2026-12-24). [Check the fit](#check-the-fit).
 
 [Install](#install) · [Results](#what-is-measured) · [Model support](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/ARCHITECTURE_SUPPORT.md) · [Task guides](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/SOLUTIONS.md) · [Hugging Face](https://huggingface.co/spaces/pjordanandrsn/research)
 
@@ -40,18 +47,26 @@ Use this package directly when you need control over loading, training, serving,
 pip install "experts4bit-qlora[train,fast]"
 ```
 
-GPU execution needs **Linux + NVIDIA CUDA**. Fast kernels need an **sm_80+ GPU**,
-Triton ≥ 3.4; the streaming loader needs transformers ≥ 5.0. The base runtime needs torch ≥ 2.2;
-the fast and train extras apply the kernel package’s newer PyTorch floor.
-CI tests Python 3.11. Start with a CUDA-compatible PyTorch installation for your GPU.
+Install a CUDA-compatible PyTorch build for your GPU first. Then check these requirements:
 
-For a smaller install, the base package provides quantization and adapters; `[train]` adds the trainer
-and grouped-nf4-gemm (the backward index cache uses its upload memo); `[fast]` adds [grouped-nf4-gemm](https://github.com/pjordanandrsn/grouped-nf4-gemm).
-Exact dependency floors live in [pyproject.toml](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/pyproject.toml).
+- **Platform:** GPU execution needs Linux and NVIDIA CUDA.
+- **Fast kernels:** an sm_80+ GPU and Triton ≥ 3.4.
+- **Streaming loader:** transformers ≥ 5.0.
+- **PyTorch:** the base package needs torch ≥ 2.2. The `[fast]` and `[train]` extras install grouped-nf4-gemm, which needs torch 2.8 or newer.
+- **Python:** CI tests Python 3.11.
+
+You can also install less:
+
+- The base package provides quantization and adapters.
+- `[train]` adds the trainer. It also adds grouped-nf4-gemm, which the backward index cache uses.
+- `[fast]` adds [grouped-nf4-gemm](https://github.com/pjordanandrsn/grouped-nf4-gemm), the kernel package.
+
+Exact dependency floors are in [pyproject.toml](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/pyproject.toml).
 
 ## Load a model and check it
 
-This downloads Qwen3-30B-A3B and keeps its frozen experts in host RAM. Allow enough RAM and disk space for the checkpoint.
+This example downloads Qwen3-30B-A3B and keeps its frozen experts in host RAM.
+Make sure you have enough RAM and disk space for the checkpoint.
 
 ```python
 import torch
@@ -70,7 +85,7 @@ To train the built-in Alpaca example:
 MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 STEPS=150 R=8 TRAIN_EXPERTS=1 OUT=./out python -m experts4bit_qlora.train
 ```
 
-To train in your own loop on the grouped kernels (install the `fast` extra):
+To train in your own loop on the grouped kernels, install the `fast` extra first:
 
 ```python
 from experts4bit_qlora import QLoRASetup, build_optimizer, prepare_qlora_training
@@ -99,9 +114,9 @@ For your own dataset and reusable native adapters, see [Loggetta's training guid
 
 ## What is measured
 
-These are specific workloads, with public results and controls. The table is checked against
-[claims.json](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/claims.json) in CI.
-**Measured** means a public run record; the full register also labels private, superseded, and retired results.
+Each row is one specific workload, with public results and controls. CI checks the table against
+[claims.json](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/claims.json).
+**Measured** means the run record is public. The full list in that file also labels private, superseded, and retired results.
 
 | Workload and evidence | Result | Status |
 | :--- | :--- | :--- |
@@ -111,7 +126,7 @@ These are specific workloads, with public results and controls. The table is che
 
 The two speed rows are different set-ups: the first ran on torch 2.14.1 with each library in its own loop, the packed
 row on torch 2.12.1 with both in one loop of ours. GPU time leaves out the host's CPU work; wall-clock time includes
-it. On packed rows the wall ratio read 1.472
+it. On packed rows the wall-clock ratio was 1.472
 (`e4b.train.h2h.unsloth.qwen3.5090.2026-10-08.packed-4k-device-ratio.am81`) and 1.773
 (`e4b.train.memory.packed-4k-position-defaults.5090.2026-10-07`) on two hosts. The field-recipe row that stood here
 until 24 December, against Unsloth 2026.9.14, is in the
@@ -123,54 +138,66 @@ The offload row uses a different training setup.
 <details>
 <summary>How the two Unsloth rows were measured</summary>
 
-- **Hardware:** one rented RTX 5090 per reading (a rented host). The field-recipe row ran on an AMD EPYC 7702P host;
-  the packed row on an AMD engineering-sample CPU with a 30.7-CPU quota.
+- **Hardware:** each measurement ran on one rented RTX 5090. The field-recipe row ran on an AMD EPYC 7702P host.
+  The packed row ran on an AMD engineering-sample CPU with a 30.7-CPU quota.
 - **Software:** the field-recipe row: torch 2.14.1+cu130, both libraries installed by commit. The packed row: torch
   2.12.1+cu130 and Unsloth 2026.9.14. Every version is in the run records.
-- **Method, field recipe:** the same rows in the same order, two timed and two profiled draws a side, each library's
-  own loop and default adapter precision. Scored by
+- **Method, field recipe:** the same rows in the same order, with two timed and two profiled runs for each library.
+  Each library ran its own loop at its default adapter precision. Scored by
   [`bench/tc1/pos85.py`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/pos85.py).
-- **Method, packed rows:** matched fp32 adapters and initialization in one loop of ours, two draws per arm, three
-  profiled steps before the timed window. Scored by
+- **Method, packed rows:** matched fp32 adapters and initialization in one loop of ours, with two runs per
+  configuration and three profiled steps before the timed window. Scored by
   [`bench/tc1/tc1_reduce.py`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/tc1_reduce.py).
-- Both rules were fixed before the runs, in the [pre-registration](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/TC1-PREREG.md).
-- **Rerun:** the [TC1 harness](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/README.md) on one RTX 5090, token `qwen3pos85` (field recipe) or `qwen3pos68`
+- Both rules were fixed before the runs, in a [written plan](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/TC1-PREREG.md).
+- **Rerun:** use the [benchmark harness](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/tc1/README.md) on one RTX 5090, with token `qwen3pos85` (field recipe) or `qwen3pos68`
   (packed rows).
-- **Run records** (versions, host and every arm): [field recipe](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/public/RESULTS-tc1.md)
+- **Run records** (versions, host and every configuration): [field recipe](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/receipts/tc1-5090-pos85/public/RESULTS-tc1.md)
   · [packed rows](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/h2h-2026-10-02/tc1/receipts/tc1-5090-136/RESULTS-tc1.md)
 
 </details>
 
 ## New in 0.61.0
 
-It needs grouped-nf4-gemm 0.43.0+. The kernels' own refusal of second gradients and `GNF4_DECODED_FROM_ROWS` need 0.54.0.
+This release needs grouped-nf4-gemm 0.43.0+. Two things need grouped-nf4-gemm 0.54.0: the kernels' own refusal of
+second gradients, and `GNF4_DECODED_FROM_ROWS`.
 
-**Retrain these adapters:** `QLoRASetup.keep_moe_layers > 0` (default 0), 0.49.0–0.60.0 did not train the kept
-layers' attention adapters and gave earlier layers wrong gradients, also training only experts. `E4B_CKPT_OFFLOAD=0` runs were right.
+**Retrain these adapters.** This applies if you trained with `QLoRASetup.keep_moe_layers > 0` (default 0) on
+0.49.0–0.60.0. Those releases did not train the kept layers' attention adapters, and they gave earlier layers wrong
+gradients. With `train_attention=False`, the expert adapters were wrong in the same way. Runs with `E4B_CKPT_OFFLOAD=0` were right.
 
-**Fixed silent errors, newer transformers:** from 5.24, cached generation with fused attention could be wrong; from 5.25, the
-fused rotary was skipped.
+**Silent errors with newer transformers, now fixed.** From transformers 5.24, cached generation with fused attention could
+be wrong. From 5.25, the fused rotary was skipped. This release fixes both.
 
 **Train**
 
-- **Continue a run:** `SAVE_EVERY=N`, then `RESUME_FROM=OUT/resume.pt`. Bit-identical on one RTX 5090
-  (OLMoE-1B-7B, 24 steps, one seed). Not with `TRAIN_ARENA`.
-- **Keep layers by length** (Qwen3-MoE, off by default): `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole layers as each micro-batch
-  leaves room for. N counts what PyTorch allocates, so stay well below the card's size. With bf16 expert adapters it also turns on
-  `NF4_QLORA_COMPACT_DELTA=1` for the whole process; set it to `0` first and only the kept layers use it. What it saves is in the table below.
-- **Padded batches in less time** (`python -m experts4bit_qlora.train`, all off by default): `E4B_TRAIN_PAD_EXPERTS=0` and `E4B_TRAIN_PAD_MASK=0` leave the
-  padding out of the experts and of the attention's mask, and `GNF4_DECODED_FROM_ROWS=on` (grouped-nf4-gemm 0.54.0) decodes each expert once in long calls.
-  Whole trainings of Qwen3-30B-A3B on alpaca, where half of all positions were padding, on one RTX 5090 each: with `TOKEN_BUDGET=4096` 139 s in place of 302 (six
-  each), with the default 2,048 and `NF4_QLORA_PAD_BUCKETS=1` 191 s in place of 233 (five each). Both ended at the same held-out loss. Rows with less padding gain less.
-- **More for the same trainer,** also off by default: `SORT_ROWS=256` sorts more rows by length at a time and took another 17 % off a pass; after the first 500 rows the held-out loss was 10 %
-  higher, from about 3,000 on it was not. `E4B_TRAIN_KEEP_LAYERS_GB=28` keeps whole layers on a 32 GB card: 7 to 10 % off a step, the same gradients, up to 3.3 GB more.
-  `EVAL_TOKENS=4096` evaluates several rows at once: 3 s in place of 40. No claim row for these times; the gradients were compared by the lane's own check
+- **Continue a run.** Set `SAVE_EVERY=N`, then continue with `RESUME_FROM=OUT/resume.pt`. The continued run ended
+  bit-identical to the uninterrupted one on one RTX 5090 (OLMoE-1B-7B, 24 steps, one seed). This does not work with `TRAIN_ARENA`.
+- **Keep layers by length** (Qwen3-MoE, off by default). `QLoRASetup(keep_layers_under_gb=N)` keeps as many whole
+  layers as each micro-batch leaves room for. N counts what PyTorch allocates, so stay well below the card's size.
+  With bf16 expert adapters, it also turns on `NF4_QLORA_COMPACT_DELTA=1` for the whole process. Set that variable to
+  `0` first, and only the kept layers use it. The table below shows what it saves.
+- **Padded batches in less time** (`python -m experts4bit_qlora.train`, all off by default).
+  `E4B_TRAIN_PAD_EXPERTS=0` and `E4B_TRAIN_PAD_MASK=0` leave the padding out of the experts and out of the
+  attention's mask. `GNF4_DECODED_FROM_ROWS=on` (grouped-nf4-gemm 0.54.0) decodes each expert once in long calls.
+  We timed whole trainings of Qwen3-30B-A3B on alpaca, where half of all positions were padding, on one RTX 5090
+  each. With `TOKEN_BUDGET=4096`: 139 s in place of 302 (six trainings each). With the default 2,048 and
+  `NF4_QLORA_PAD_BUCKETS=1`: 191 s in place of 233 (five each). Both ended at the same held-out loss. Rows with less
+  padding gain less.
+- **More options for the same trainer**, also off by default:
+  - `SORT_ROWS=256` sorts more rows by length at a time. It took another 17 % off a pass. After the first 500 rows
+    the held-out loss was 10 % higher. From about 3,000 rows on, it was not.
+  - `E4B_TRAIN_KEEP_LAYERS_GB=28` keeps whole layers on a 32 GB card. That took 7 to 10 % off a step, with the same
+    gradients and up to 3.3 GB more memory.
+  - `EVAL_TOKENS=4096` evaluates several rows at once: 3 s in place of 40.
+
+  These times have no entry in `docs/claims.json`. The gradients were compared by that benchmark's own check
   ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/dnm/RESULTS-dnm.md)).
-- **8-bit AdamW:** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every tensor. bitsandbytes' own class
-  is unchanged.
-- **Half the experts:** a [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md) of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five
-  seeds the cut averaged 0.6 points above the whole model, within the 4.5-point margin. The test did not establish superiority. One recipe, measured
-  before 0.61.0.
+- **8-bit AdamW.** `build_optimizer(prepared, "adamw_8bit", lr=...)` waits for the card once a step, not after every
+  tensor. bitsandbytes' own class is unchanged.
+- **Half the experts.** A [published cut](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/HALF-SIZE-MOE.md)
+  of Qwen3.6-35B-A3B trains in 17.3 GB, not 27.3. On SQL over five seeds, the cut averaged 0.6 points above the whole
+  model, within the 4.5-point margin. The test did not establish superiority. This is one recipe, measured before
+  0.61.0.
 
 **What `keep_layers_under_gb` gives, measured.** A training step of Qwen3-30B-A3B in NF4 (r 16, four micro-batches of two rows) on RTX 5090s with 32 GB:
 
@@ -179,24 +206,31 @@ fused rotary was skipped.
 | slower processor (one core: 18.5 million loop steps a second) | 1,853 and 1,856 ms | 2,290 and 2,264 ms |
 | faster processor (30.3) | 1,398 and 1,390 ms | 1,724 and 1,714 ms |
 
-Medians of steps 11 to 60, two draws each, with this release's code and every new switch off, torch 2.14.1 and Triton 3.7.1, which was installed separately. The
-requirement was under 1,925 ms in every draw with kept layers, and it was met on both machines. The first plan asked for two machines with the slower class of
-processor; by that plan alone it is not established. The code before the switches for padded batches were added met it too, on two other machines: 1,761 and
-1,822 ms, 1,153 and 1,142 ms. Other machines, so this shows no gain or loss. On the one step that was checked, all 576 gradient tensors were the same, byte for byte,
-with and without kept layers and before and after the switches. **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the whole card is
-estimated at 26.0 GB ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md), `e4b.train.keep-by-length.release.qwen3.5090.2026-12-30`).
+The table shows medians of steps 11 to 60, from two runs each. The runs used this release's code with every new
+switch off, torch 2.14.1 and Triton 3.7.1, which was installed separately.
+
+- **Requirement:** under 1,925 ms in every run with kept layers. Both machines met it. The first plan asked for
+  two machines with the slower class of processor. By that plan alone, the result is not established.
+- **Earlier code:** the code from before the padded-batch switches met the requirement too, on two other machines:
+  1,761 and 1,822 ms, 1,153 and 1,142 ms. Those were other machines, so this shows no gain or loss.
+- **Gradients:** on the one step that was checked, all 576 gradient tensors were the same, byte for byte. That holds
+  with and without kept layers, and before and after the switches.
+- **Not for a 24 GB card:** PyTorch allocated 23.8 GB and reserved 25.3 GB, and the whole card is estimated at
+  26.0 GB ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/kbs/RESULTS-kbs.md)).
 
 **Serve**
 
-- **Experts partly in host memory:** `enable_dram_staging(model, "serial")` gave the first token 2.0x sooner, `"early"` another 1.22x.
-  One RTX 5090 host, Qwen3-30B-A3B, 32 of 128 experts there, 2,048 tokens, one request; no claim row.
+- **Experts partly in host memory.** `enable_dram_staging(model, "serial")`, from `engines.dram_staging` and called
+  after `enable_hybrid_tier`, gave the first token 2.0x sooner, and
+  `"early"` another 1.22x. Measured on one RTX 5090 host with Qwen3-30B-A3B: 32 of 128 experts in host memory,
+  2,048 tokens, one request. It has no entry in `docs/claims.json`.
 
 **Corrected**
 
-- `moe_group=4` at 1.51x on Mixtral-8x7B withdrawn: void run.
+- The `moe_group=4` result of 1.51x on Mixtral-8x7B is withdrawn. The run was void.
 - 1.95x against Unsloth 2026.9.14 used our loop. Each in its own loop and precision, Unsloth is faster (2026-12-24, torch 2.14.1,
-  one RTX 5090 host): e4b (`6923073f`) took 2.84x the GPU kernel time, 1.22x the wall time of Unsloth 2026.12.16 (`551bc0af`) (Qwen3-30B-A3B,
-  TC1's field recipe).
+  one RTX 5090 host): e4b (`6923073f`) took 2.84x the GPU time per step and 1.22x the wall-clock time of Unsloth 2026.12.16 (`551bc0af`)
+  (Qwen3-30B-A3B).
 
 **What an older script will notice** (changed defaults in bold)
 
@@ -225,244 +259,51 @@ estimated at 26.0 GB ([results](https://github.com/pjordanandrsn/experts4bit-qlo
 | runs with a Triton that the prebound launch does not cover, such as 3.5 | Triton's own launch, no word | the same, with one `RuntimeWarning`; `E4B_TRITON_PREBIND=0` silences it |
 | trains with `enable_hybrid_train` | scaled each expert's LoRA output with its padding | scales only the routed rows: exactly equal results in our CPU tests, not measured on a card; there is no switch |
 
-**With transformers 5.25 to 5.27.1.** With transformers 5.27 on an NVIDIA card, use torch 2.10 or newer: with an older
-torch, transformers' automatic choice of an MoE forward stops with an error. On a card we ran torch 2.14.1, which works, and
-2.8.0, which stops there; so the new checks of `layer_major_step` on `position_ids` are not tested on a card with 2.8.0.
+**With transformers 5.25 to 5.27.1.** With transformers 5.27 on an NVIDIA card, use torch 2.10 or newer. With an
+older torch, transformers' automatic choice of an MoE forward stops with an error. On a card we ran torch 2.14.1,
+which works, and 2.8.0, which stops there. So the new checks of `layer_major_step` on `position_ids` are not tested
+on a card with 2.8.0.
 
-From 5.25.0 on, no decode graphs are captured for models with linear attention (Qwen3.5, Qwen3.6, Qwen3-Next), and the
-server decodes them without graphs, to the same tokens in our test. With torch 2.8.0 the failed capture also leaves the process
-unable to draw random numbers on the card. None of this is new in this release.
+From 5.25.0 on, no decode graphs are captured for models with linear attention (Qwen3.5, Qwen3.6, Qwen3-Next). The
+server decodes them without graphs, and gave the same tokens in our test. With torch 2.8.0, the failed capture also
+leaves the process unable to draw random numbers on the card. None of this is new in this release.
 
-**On 12 GB cards.** With `E4B_CHUNKED_LM_LOSS=1` and `E4B_DRIVER_MARGIN_MIB=256`, and nothing else on the card, not even
-a screen, an RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of 190 of Qwen3-30B-A3B on tool-calling rows
-of up to 1,024 tokens, at a peak of 9.06 GB allocated; the upper bound worked out for them is 10.82 GB. Whether the RTX
-3060 kept its margin was not read. With the plain
-command on Alpaca rows, without those settings, the first 34 steps and the largest micro-batches peaked at 9.87 GB, with
-an upper bound of 11.61. No full run was made, and by our 0.8 GB allowance neither card has room for a screen as well
+**On 12 GB cards.** An RTX 3060 and an RTX 5070 with 12 GB each ran 19 chosen steps of a 190-step training of Qwen3-30B-A3B,
+not a full run, on tool-calling rows of up to 1,024 tokens. The settings were `E4B_CHUNKED_LM_LOSS=1` and
+`E4B_DRIVER_MARGIN_MIB=256`, with nothing else on the card, not even a screen. Peak allocated memory was 9.06 GB,
+and the upper bound worked out for them is 10.82 GB. Whether the RTX 3060 kept its margin could not be read.
+
+With the plain command on Alpaca rows, without those settings, the first 34 steps and the largest micro-batches
+peaked at 9.87 GB, with an upper bound of 11.61. No full run was made. By our 0.8 GB allowance, neither card has
+room for a screen as well
 ([results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/cc12/RESULTS-cc12.md)).
 
-## New in 0.60.0
+## Earlier releases
 
-- **Backward prefetch and the backward index cache are on by default in a `layer_major_step` whose experts are
-  offloaded.** While one layer's backward runs, the next offloaded layer's experts are copied on a side stream, and the
-  backward reuses the forward's device index tensors. Every loss and gradient is the same bytes. A resident step, the
-  stock training loop and serving are unchanged.
-  - P140's layer-major step (Qwen3-30B-A3B, one RTX 5090) ran 1.16x as fast at `moe_group=1` on a fast, GPU-bound host
-    (lane BIX). On a slow-CPU host it ran 1.008x as fast at `moe_group=1`, no gain by the lane's bar, and 1.066x at
-    `moe_group=4` (lane BXS). It was slower on neither host. There is no claim row: BXS's gate licensed the default, not
-    a speed claim.
-  - It costs about one layer's expert stack more peak memory in the backward (261.4 MiB on P140).
-    `E4B_BACKWARD_PREFETCH=0` and `E4B_BACKWARD_INDEX_CACHE=0` restore 0.59.0's behaviour. Each flag reads `0`, `false`,
-    `off` or `no` as off and `1`, `true`, `on` or `yes` as on; any other value warns and keeps the default.
-  - Without grouped-nf4-gemm's upload memo the step warns once and runs without the cache.
-- **`[train]` installs `grouped-nf4-gemm>=0.43.0`**, so training gets the cache. grouped-nf4-gemm needs torch 2.8 or
-  newer: install a CUDA torch at 2.8 or newer first to keep the build you chose.
-- **The MoE router in fp32, opt-in:** `experts4bit_qlora.engines.fp32_router.enable_fp32_router(model)`. Under it,
-  `moe_group=4` passes the held-out check on OLMoE-1B-7B, so `moe_group > 1` there wants this option (lane FRP). Its
-  step-time cost is not read, and on Qwen3-30B-A3B it costs held-out loss of its own (lane XNF).
-
-## New in 0.59.0
-
-- **Hybrid training gathers the gate_up input from the token rows by default.** `enable_hybrid_train` (the trainer's
-  `TRAIN_ARENA` path) no longer builds an fp32 copy of each layer's input with one row per (token, expert). One layer's
-  forward allocates about 64 MiB less on Qwen3-30B-A3B at 1,024 tokens
-  (`e4b.train.htg.token-gather.qwen3.5090.2026-12-16`).
-  - The layer's output and adapter gradients are the same bytes. **The gradient to the layer input is not**, so a
-    training run's losses are not bit-for-bit the old default's. `E4B_HYBRID_TRAIN_GATHER=rows` restores the previous
-    path.
-  - On Mixtral-8x7B the eight-step loss departs from the old path's beyond lane HTG's 0.01 bar. Lane MNULL read that
-    gap, on one L40S at 1,024 tokens, as no more than a valid re-rounding of the same gradient makes
-    (`e4b.train.mnull.gather-order-gap-against-a-rounding-null.mixtral.l40s.2026-12-17`).
-- **Hybrid training with a DRAM tier no longer fails at large batches** (from roughly 4,000 DRAM-tier rows in one
-  layer), and **`E4B_TRAIN_DETERMINISTIC=1` can be enabled on a Linux CUDA host** when `CUBLAS_WORKSPACE_CONFIG` was
-  `:4096:8` or `:16:8` in the process's starting environment.
-- **Opt-in levers for the checkpointed MoE training step**, each off by default:
-  - `layer_major_step(moe_group=g)`: one MoE dispatch per group of `g` micro-batches. At `g = 4`, P140's layer-major
-    step ran 1.321x as fast on one RTX 5090 (`e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`).
-    `g = 2` failed its held-out bar. Lane XN3's 12-draw re-reading of that check reads `g = 2` SHIFT_UNSIZED and `g = 4`
-    UNRESOLVED.
-  - `E4B_ROUTE_PLAN_REUSE=1`: the checkpoint recompute reuses each MoE layer's dispatch plan, with the same bytes under
-    the deterministic mode. Its speed is not read on Qwen3-30B-A3B.
-  - `E4B_DOWN_SKIP=1`: the recompute skips the down projection's forward. It lowers the layer-major peak by 15.81 MiB
-    and gives no speed gain.
-- **Also new:** `python -m experts4bit_qlora.adapter_peft` exports a verified adapter to the PEFT layout SGLang's MoE
-  LoRA loader reads; `E4B_PAGED_PROFILE` gives `serve_paged`'s placement solver a measured routing profile;
-  LFM2.5-8B-A1B and LFM2.5-24B-A2B support rows; `estimate_qlora_footprint` prices what lane TPEAK found it missed and
-  can take a card; fixes for transformers 5.21 and 5.24 to 5.27.
-
-## New in 0.58.1
-
-- **Mixtral-8x7B's NF4 decode at 2 to 4 requests takes K33's per-row GEMV by default on the RTX 5090.**
-  - With `E4B_NF4_SMALLM_BW` unset, Mixtral's NF4 expert calls of 2 to 4 tokens run grouped-nf4-gemm K33's bandwidth
-    GEMV.
-  - Two requests decode 2.12452x and four 1.76481x as fast, inside P110's quality bars at group 4
-    (`e4b.serve.p234.nf4-smallm-bw.mixtral-nf4.5090.2026-10-24`).
-  - **Outputs change by default** at two and four requests there. One request is unchanged, and `E4B_NF4_SMALLM_BW=0`
-    restores the previous output.
-  - The default covers only what P234 read: `mixtral`, Mixtral-8x7B's two expert shapes with 8-expert top-2 routing, on
-    sm_120 at 170 SMs. Anything else resolves off and names why in `nf4_smallm_bw["source"]`. Calls of 5 to 8 tokens
-    stay opt-in.
-- **The release-day head-to-heads**, each re-read at the released pins with every pinned release proven by its bytes, in
-  [`docs/REPRODUCE.md`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/REPRODUCE.md)'s new table:
-  - **Serving:** vLLM 0.32.0 is ahead of e4b's int4 serving, 1.038 at one request and 1.203 at sixteen, on one RTX 5090.
-  - **Decode GEMV:** bitsandbytes 0.50.2 is faster than grouped-nf4-gemm's decode GEMV at all 30 op-level cells, timed
-    eager with Python dispatch.
-  - **Training:** the comparison against Unsloth 2026.10.8 is NOT_READ. Both Unsloth draws failed TC1's engagement
-    check.
-  - **Memory planning:** loggetta's planner covers 18 of 21 measured training rows.
-  - Losses stand beside wins, and unread rows say so.
-
-## New in 0.58.0
-
-- **Qwen3-30B-A3B's int8 lm_head serves 2 to 8 requests by default.** With the int8 head on (its default at the
-  151936 x 2048 head), the head's 2- to 8-row calls run grouped-nf4-gemm K37's `linear_i8` over the head's own int8
-  codes instead of `F.linear` on their bf16 rounding: 2, 4 and 8 requests decode 1.0311x, 1.0243x and 1.0165x as fast
-  (the smallest of four ABBA pairs at each, inside P153's quality bars;
-  `e4b.serve.p232.int8-head-rows.qwen3.5090.2026-10-24`). **Outputs change by default** at those request counts:
-  greedy text can differ (76 of 112 greedy rows matched in P232); one request
-  and 9 or more are unchanged, and `E4B_INT8_HEAD_ROWS=1` restores the previous output. Other heads and families stay
-  at 1 until a read of their own.
-- **TC1's field recipe fits a 24 GiB RTX 4090** with three opt-in levers (`NF4_QLORA_COMPACT_DELTA=1`,
-  `NF4_QLORA_PAD_BUCKETS=1`, `E4B_CHUNKED_LM_LOSS=256`) and grouped-nf4-gemm 0.51.0: two RTX 4090s on two machines
-  trained all 60 steps with no out-of-memory error, 586 MiB of the card's total left at the fullest step
-  (`e4b.train.4090-fit.field.4090.2026-10-24`). FIT covers that fixture only (Qwen3-30B-A3B, sequence 2048, micro-batch
-  2 x accumulation 4, r 16); the levers stay opt-in, and no speed is claimed.
-- **A served adapter's base is verified, not reported unverified.** The paged server compares each qfp-v1 fingerprint
-  a `backend-adapter/2` manifest records with the base it serves: the attention projections as loaded, and the expert
-  stacks read from the served arena. A match serves with no opt-in; an expert mismatch is refusal 12
-  (`E4B_PAGED_ADAPTER_ACCEPT_BASE_MISMATCH=experts` serves it anyway, reported in `/health`), and an attention mismatch
-  is refusal 11, with no override.
-- **A merged NF4 arena, opt-in.** `experts4bit_qlora.merged_arena.write` bakes a trained expert delta offline into a
-  new NF4 arena, and `E4B_PAGED_MERGED_ARENA=1` serves it with the adapter it was merged from; any other pairing is
-  refusal 13. It stays off by default until its registered served read gates it.
-- **A shared KV pool, opt-in.** With `E4B_PAGED_KV_POOL=shared`, slots claim KV blocks as they write them, the
-  scheduler admits by reserved blocks, and the pool is sized from the device's free memory, so a request waits for
-  blocks rather than running the pool dry. `/health` reports the sizing. No speed is claimed.
-- **Small-batch serving levers, each opt-in until a served read of its own:** `E4B_NF4_SMALLM_BW` (2- to 8-token
-  steps on the bandwidth GEMV), `E4B_DENSE_LT_PIN` (a pinned cuBLASLt GEMM for named dense projections at 2 to 8 rows),
-  `E4B_K25_PLAN=m1` and `E4B_ATTN_SPLIT_FIXED`; also `E4B_PAGED_PREFILL_EVERY` and
-  `E4B_PAGED_LOADED_CHUNK_TOKENS`, which space and shorten prefill while requests decode.
-- **Deterministic training, opt-in.** `E4B_TRAIN_DETERMINISTIC=1` turns on the deterministic token gather and
-  deterministic algorithms for each backward, and refuses at trainer start unless `CUBLAS_WORKSPACE_CONFIG` is
-  `:4096:8` or `:16:8`. No default changes, and no cost is stated.
-
-## New in 0.57.0
-
-- **The paged server serves a trained adapter.** `E4B_PAGED_ADAPTER=<dir>` loads one adapter trained with bf16
-  attention (one trained on 4-bit attention is refused). The server
-  verifies the directory before it reads any weight (paths, sizes, sha256, tensors, shapes, dtypes, finiteness), merges
-  the attention LoRA into the bf16 projections at load, so serving it adds no per-token work, and refuses to start,
-  naming each reason, rather than serve the base model in the adapter's place. Expert LoRA is refused for now. `/health`
-  reports the adapter's id, manifest hash and merge report.
-- **An adapter can carry a manifest the server checks.** `backend-adapter/2` records a canonical fingerprint of the
-  quantized base (scheme `qfp-v1`: the same base fingerprints alike whether its NF4 absmax is stored nested or
-  expanded), the training facts that decide whether serving is exact, and the LoRA scale actually applied; the server
-  checks every field and refuses by name a manifest it cannot accept. Comparing the expert base's fingerprint at serve
-  time is the next step; until then that check stays an explicit opt-in refusal.
-  [`docs/ADAPTER_PORTABILITY.md`](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/ADAPTER_PORTABILITY.md)
-  states, from code, which training and serving pairings are exact, bounded behind a registered gate, or refused.
-- **gpt-oss expert LoRA, opt-in.** `E4B_GPTOSS_EXPERT_LORA=1` wraps gpt-oss's experts for LoRA on the unfused
-  reference loop, graded against an independent oracle on CPU. It refuses `offload`, and its speed against a fused
-  route is unmeasured.
-- **The plan prices the loss the run takes.** When the chunked LM loss refuses an LM head whose width differs from the
-  configured vocabulary, the planner now prices the stock loss, as the run does.
-
-## New in 0.56.1
-
-- **Sixteen requests decode 1.4654× as fast on Qwen3-30B-A3B, one request unchanged, every token identical** (the
-  smallest of four ABBA pairs). K25, the batched NF4 decode GEMM, now runs at tile plan `c1` on `qwen3_moe` where its
-  decode resolved to K39's `prmt` (grouped-nf4-gemm 0.50.0 or later, on NVIDIA). Elsewhere it stays on `today`, recorded
-  in `info["k25_plan"]`. The plan changes tiling and staging only, so the values are bit-identical to `today`'s.
-  Measured on one RTX 5090 against the `today` plan, both under K39's decode: the smallest of four ABBA pairs.
-  `E4B_K25_PLAN=today` opts out.
-  ([P161](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p161/RESULTS-p161.md), `e4b.serve.p161.k25-plan-c1.qwen3.5090.2026-10-20`)
-
-## New in 0.56.0
-
-Serving defaults on `qwen3_moe`. Each was measured alone on Qwen3-30B-A3B on one RTX 5090 (170 SMs); their combined
-effect has not been read. Two need a newer grouped-nf4-gemm than `[fast]` installs (0.43.0 or later): K25's prmt decode
-needs 0.50.0 and the int8 head needs 0.48.0. Below those each resolves off, recorded, and nothing breaks. To get them,
-run `pip install -U grouped-nf4-gemm`.
-
-- **Sixteen requests decode 1.0925× as fast, one request unchanged, every token identical.** (The smallest of four ABBA
-  pairs.) K25, the batched NF4 decode GEMM, now decodes its codebook with grouped-nf4-gemm K39's byte-permute decode
-  (`lut="prmt"`), bit-identical to the select tree it replaces. It needs grouped-nf4-gemm 0.50.0 or later and an NVIDIA
-  device; otherwise it resolves to the tree, recorded in `info["k25_lut"]`. `E4B_K25_LUT=tree` opts out.
-  ([P158](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p158/RESULTS-p158.md), `e4b.serve.p158.k25-prmt.qwen3.5090.2026-10-20`)
-- **One request decodes 1.052× as fast from the lm_head on its per-row int8 grid** (the smallest of four ABBA pairs;
-  grouped-nf4-gemm K36; at
-  Qwen3-30B-A3B's 151936 x 2048 head only; needs grouped-nf4-gemm 0.48.0 or later, else it resolves off). **Outputs
-  change:** the logits differ from the bf16 head's, inside the quality gates read on Qwen3-30B-A3B @ad44e777. Sixteen
-  requests read 0.992, a cost not yet attributed. `E4B_INT8_HEAD_BW=0` restores the bf16 head.
-  ([P153](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p153/RESULTS-p153.md), `e4b.serve.p153.int8-head-bw.qwen3.5090.2026-10-19`)
-- **One request decodes 1.044× as fast with the paged FP8 attention decode capped at 16 splits** (the smallest of four
-  ABBA pairs; buckets 1, 2 and 4 move; bitwise-identical to the library's plan at contexts up to 1024). Sixteen requests
-  are unchanged. `E4B_ATTN_SPLIT_CAP=0` opts out.
-  ([P143](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p143/RESULTS-p143.md),
-  `e4b.serve.p143.attn-split-cap.qwen3.5090.2026-10-19`)
-
-Training, opt-in. Each was measured on the card named, against the baseline its bullet names.
-
-- **Layer-major training under expert offload steps 2.365× as fast on Qwen3-30B-A3B on one RTX 4090** (the smaller of
-  two ABBA pairs of median step times). `layer_major_step` (`experts4bit_qlora.engines.layer_major`) runs a step's
-  micro-batches layer by layer, so each offloaded layer is staged once per step instead of once per micro-batch. It
-  replicates at 2.311× on an RTX 5090 and holds on Mixtral-8x7B at 2.118× on an RTX 4090, each the smaller of two ABBA
-  pairs of median step times. Opt-in. On the RTX 5090 at P140's recipe, `layer_major_step(..., moe_group=4)`, a further
-  opt-in lever that dispatches each layer's MoE block once for four micro-batches, steps 1.321× as fast as the default
-  `moe_group=1`, with the held-out loss within 0.02 (the smaller of two pairs of median step times). On
-  OLMoE-1B-7B, `moe_group > 1` wants the opt-in fp32 router.
-  ([P137](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p137/RESULTS-p137.md),
-  `e4b.train.p137.layer-major-offload.qwen3.4090.2026-10-18`;
-  [P140](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p140/RESULTS-p140.md),
-  `e4b.train.p140.layer-major-offload.qwen3.5090.2026-10-18`;
-  [P144](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p144/RESULTS-p144.md),
-  `e4b.train.p144.layer-major-offload.mixtral.4090.2026-10-18`;
-  [XMB](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/xmb/RESULTS-xmb.md),
-  `e4b.train.xmb.moe-group-4.layer-major-offload.qwen3.5090.2026-12-17`;
-  [FRP](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/frp/RESULTS-frp.md))
-- **The CLI trainer can take the fused training path.** In 0.55.0, `python -m experts4bit_qlora.train` always ran the
-  reference loop. `FAST_TRAIN=1` now puts it on the fused path, and `LAYER_MAJOR=1` implies it. At the CLI's own default
-  recipe on Qwen3-30B-A3B with `OFFLOAD_EXPERTS=1`, `LAYER_MAJOR=1` steps 1.455× as fast as `FAST_TRAIN=1` alone on one
-  RTX 4090 (the smaller of two ABBA pairs of median step times). An explicit `FAST_TRAIN=0` keeps the reference loop.
-  ([P146](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p146/RESULTS-p146.md), `e4b.train.p146.layer-major-cli.qwen3.4090.2026-10-18`)
-
-Mixtral serving.
-
-- **Mixtral-8x7B decodes with its B=1 fold stack by default.** The T1 glue, its second round and the router epilogue now
-  resolve to `auto` on Mixtral; fused q/k/v does not engage on this family. A one-request step takes 0.9393 of its time
-  without them (median step time, the larger of two interleaved blocks) (about 20.2-20.5 ms to 19.0 ms) on one RTX 5090.
-  Opt out per knob: `E4B_FUSE_T1_GLUE=0`, `E4B_FUSE_T1_GLUE_R2=0`, `E4B_FUSE_ROUTER_EPI=0`.
-  ([P135](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p135/RESULTS-p135.md), `e4b.serve.p135.fold-speed.mixtral.5090.2026-10-18`)
-- **`E4B_SERVE_ATTN_INT8=1`: int8 weight-only attention projections on Mixtral, opt-in.** q/k/v/o are held in int8 with
-  a per-row fp32 scale, and decode calls of 1-16 rows run grouped-nf4-gemm's K37 kernels (from 0.49.0). On one RTX 5090
-  the served read decodes one request 1.161x as fast (the smallest of four ABBA pairs) and sixteen 1.018x, with decode
-  quality inside its registered bound. It stays opt-in until a routing-matched read: the default-flip PR is held.
-  ([P149](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/p149/RESULTS-p149.md),
-  `e4b.serve.p149.int8-attn.mixtral.5090.2026-10-20`)
-
-Scale.
-
-- **One full-depth QLoRA optimizer step on Qwen3-235B-A22B on one GPU.** All 94 decoder layers and every routed expert,
-  two optimizer steps plus a fresh-process repeat of step 0, on one RTX PRO 6000 Blackwell Workstation Edition.
-  ([Q235](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/bench/q235/RESULTS-q235.md), run `q235-pro6000-8`, MILESTONE PASS)
+Notes for earlier releases are in [CHANGELOG.md](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/CHANGELOG.md).
 
 ## Check the fit
 
-- **Models:** use the [architecture support matrix](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/ARCHITECTURE_SUPPORT.md). Support and test coverage vary by family and execution path.
-- **Memory:** CPU/NVMe offload trades transfer time and host storage for GPU memory. Measure your workload.
-- **Speed:** 4-bit saves weight memory; it is not automatically faster or more energy-efficient than bf16 when both fit.
-- **Serving:** vLLM was faster in the measured Qwen decode comparison. This runtime focuses on fitting and controlling low-bit MoEs; see the [serving results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/SERVING-THROUGHPUT.md#throughput-census-bo7-measured-in-repo).
+Check these points before you rely on this package:
+
+- **Models:** find your model in the [architecture support matrix](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/ARCHITECTURE_SUPPORT.md). Support and test coverage vary by family and execution path.
+- **Memory:** CPU/NVMe offload saves GPU memory. It costs transfer time and host storage. Measure your workload.
+- **Speed:** 4-bit saves weight memory. It is not automatically faster or more energy-efficient than bf16 when both fit.
+- **Serving:** vLLM was faster in the measured Qwen decode comparison. This package focuses on fitting and controlling low-bit MoEs. See the [serving results](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/SERVING-THROUGHPUT.md#throughput-census-bo7-measured-in-repo).
 - **Platforms:** CUDA execution is the tested path. ROCm, macOS, Windows and other non-CUDA GPU execution are outside this package's scope.
 
 ## Documentation and machine-readable data
 
+**Documentation:**
 [Task guides](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/SOLUTIONS.md) ·
-[API and capability map](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/capabilities.json) ·
-[Claims and evidence](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/claims.json) ·
-[Package compatibility](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/system-manifest.json) ·
 [Documentation index](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/INDEX.md) ·
-[llms.txt](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/llms.txt) ·
 [Contributing](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/AGENTS.md)
+
+**Machine-readable data:**
+[API and capability map](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/capabilities.json) ·
+[Results and evidence](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/claims.json) ·
+[Package compatibility](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/docs/system-manifest.json) ·
+[llms.txt](https://github.com/pjordanandrsn/experts4bit-qlora/blob/main/llms.txt)
 
 ## License
 
