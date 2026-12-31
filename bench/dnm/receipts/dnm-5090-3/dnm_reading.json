@@ -1,0 +1,904 @@
+{
+ "gradients": {
+  "verdict": "READ",
+  "why": [],
+  "planted": {
+   "expert": {
+    "reads": 0.09944,
+    "seen": true
+   },
+   "attention": {
+    "reads": 0.09952,
+    "seen": true
+   }
+  },
+  "arms": {
+   "B": {
+    "verdict": "AS NEAR AS A",
+    "why": [],
+    "distances": {
+     "experts' adapters": {
+      "the middle one": [
+       0.00514,
+       0.00483
+      ],
+      "99 of 100 are nearer": [
+       0.0074,
+       0.00687
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.0087,
+       0.00751
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01385,
+       0.01094
+      ],
+      "the furthest": [
+       0.04226,
+       0.03134
+      ]
+     },
+     "attention's adapters": {
+      "90 of 100 are nearer": [
+       0.01451,
+       0.01451
+      ],
+      "the middle one": [
+       0.00972,
+       0.00972
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01824,
+       0.01824
+      ],
+      "the furthest": [
+       0.02797,
+       0.02797
+      ]
+     },
+     "experts' outputs": {
+      "90 of 100 are nearer": [
+       0.00532,
+       0.00496
+      ],
+      "the middle one": [
+       0.0051,
+       0.00479
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00535,
+       0.00496
+      ],
+      "the furthest": [
+       0.00606,
+       0.0059
+      ]
+     },
+     "attention's outputs": {
+      "90 of 100 are nearer": [
+       0.01481,
+       0.01481
+      ],
+      "the middle one": [
+       0.01132,
+       0.01132
+      ],
+      "the 25 furthest on either path, mean": [
+       0.0147,
+       0.0147
+      ],
+      "the furthest": [
+       0.01868,
+       0.01868
+      ]
+     },
+     "passed down to the experts' tokens": {
+      "90 of 100 are nearer": [
+       0.00656,
+       0.00622
+      ],
+      "the middle one": [
+       0.0063,
+       0.00598
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00655,
+       0.00619
+      ],
+      "the furthest": [
+       0.00675,
+       0.00643
+      ]
+     },
+     "passed down to the routing weights": {
+      "90 of 100 are nearer": [
+       0.00623,
+       0.00574
+      ],
+      "the middle one": [
+       0.00524,
+       0.00499
+      ],
+      "the 25 furthest on either path, mean": [
+       0.0062,
+       0.00566
+      ],
+      "the furthest": [
+       0.00797,
+       0.00665
+      ]
+     },
+     "passed down by the attention": {
+      "90 of 100 are nearer": [
+       0.01618,
+       0.01618
+      ],
+      "the middle one": [
+       0.01203,
+       0.01203
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01611,
+       0.01611
+      ],
+      "the furthest": [
+       0.0195,
+       0.0195
+      ]
+     }
+    }
+   },
+   "C": {
+    "verdict": "AS NEAR AS A",
+    "why": [],
+    "distances": {
+     "experts' adapters": {
+      "the middle one": [
+       0.00514,
+       0.00483
+      ],
+      "99 of 100 are nearer": [
+       0.0074,
+       0.00687
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.0087,
+       0.00751
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01385,
+       0.01094
+      ],
+      "the furthest": [
+       0.04226,
+       0.03134
+      ]
+     },
+     "attention's adapters": {
+      "90 of 100 are nearer": [
+       0.01454,
+       0.01451
+      ],
+      "the middle one": [
+       0.00968,
+       0.00972
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01815,
+       0.01824
+      ],
+      "the furthest": [
+       0.02707,
+       0.02797
+      ]
+     },
+     "experts' outputs": {
+      "90 of 100 are nearer": [
+       0.00532,
+       0.00496
+      ],
+      "the middle one": [
+       0.0051,
+       0.00479
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00535,
+       0.00496
+      ],
+      "the furthest": [
+       0.00606,
+       0.0059
+      ]
+     },
+     "attention's outputs": {
+      "90 of 100 are nearer": [
+       0.01481,
+       0.01481
+      ],
+      "the middle one": [
+       0.01131,
+       0.01132
+      ],
+      "the 25 furthest on either path, mean": [
+       0.0147,
+       0.0147
+      ],
+      "the furthest": [
+       0.01866,
+       0.01868
+      ]
+     },
+     "passed down to the experts' tokens": {
+      "90 of 100 are nearer": [
+       0.00656,
+       0.00622
+      ],
+      "the middle one": [
+       0.00631,
+       0.00598
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00655,
+       0.00619
+      ],
+      "the furthest": [
+       0.00673,
+       0.00643
+      ]
+     },
+     "passed down to the routing weights": {
+      "90 of 100 are nearer": [
+       0.00623,
+       0.00574
+      ],
+      "the middle one": [
+       0.00524,
+       0.00499
+      ],
+      "the 25 furthest on either path, mean": [
+       0.0062,
+       0.00566
+      ],
+      "the furthest": [
+       0.00797,
+       0.00665
+      ]
+     },
+     "passed down by the attention": {
+      "90 of 100 are nearer": [
+       0.01605,
+       0.01618
+      ],
+      "the middle one": [
+       0.01212,
+       0.01203
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01601,
+       0.01611
+      ],
+      "the furthest": [
+       0.01961,
+       0.0195
+      ]
+     }
+    }
+   },
+   "E": {
+    "verdict": "AS NEAR AS A",
+    "why": [],
+    "distances": {
+     "experts' adapters": {
+      "the middle one": [
+       0.00483,
+       0.00483
+      ],
+      "99 of 100 are nearer": [
+       0.00687,
+       0.00687
+      ],
+      "the 1 in 100 furthest on either path, mean": [
+       0.00797,
+       0.00797
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01157,
+       0.01157
+      ],
+      "the furthest": [
+       0.03134,
+       0.03134
+      ]
+     },
+     "attention's adapters": {
+      "90 of 100 are nearer": [
+       0.01454,
+       0.01451
+      ],
+      "the middle one": [
+       0.00968,
+       0.00972
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01815,
+       0.01824
+      ],
+      "the furthest": [
+       0.02706,
+       0.02797
+      ]
+     },
+     "experts' outputs": {
+      "90 of 100 are nearer": [
+       0.00496,
+       0.00496
+      ],
+      "the middle one": [
+       0.00479,
+       0.00479
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00499,
+       0.00499
+      ],
+      "the furthest": [
+       0.0059,
+       0.0059
+      ]
+     },
+     "attention's outputs": {
+      "90 of 100 are nearer": [
+       0.01481,
+       0.01481
+      ],
+      "the middle one": [
+       0.01131,
+       0.01132
+      ],
+      "the 25 furthest on either path, mean": [
+       0.0147,
+       0.0147
+      ],
+      "the furthest": [
+       0.01866,
+       0.01868
+      ]
+     },
+     "passed down to the experts' tokens": {
+      "90 of 100 are nearer": [
+       0.00621,
+       0.00622
+      ],
+      "the middle one": [
+       0.00598,
+       0.00598
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00621,
+       0.00621
+      ],
+      "the furthest": [
+       0.00645,
+       0.00643
+      ]
+     },
+     "passed down to the routing weights": {
+      "90 of 100 are nearer": [
+       0.00574,
+       0.00574
+      ],
+      "the middle one": [
+       0.00499,
+       0.00499
+      ],
+      "the 25 furthest on either path, mean": [
+       0.00575,
+       0.00575
+      ],
+      "the furthest": [
+       0.00665,
+       0.00665
+      ]
+     },
+     "passed down by the attention": {
+      "90 of 100 are nearer": [
+       0.01605,
+       0.01618
+      ],
+      "the middle one": [
+       0.01212,
+       0.01203
+      ],
+      "the 25 furthest on either path, mean": [
+       0.01601,
+       0.01611
+      ],
+      "the furthest": [
+       0.01961,
+       0.0195
+      ]
+     }
+    }
+   }
+  },
+  "e_unlike_a": 0
+ },
+ "losses": {
+  "verdict": "READ",
+  "why": [],
+  "updates": 32,
+  "fp32": 0.44084,
+  "arms": {
+   "A": {
+    "signed": [
+     -0.00266,
+     -0.00508,
+     -0.00025
+    ],
+    "distance": [
+     0.00536,
+     0.00365,
+     0.00707
+    ],
+    "against A": [
+     0.0,
+     0.0,
+     0.0
+    ]
+   },
+   "B": {
+    "signed": [
+     -0.00173,
+     -0.00352,
+     7e-05
+    ],
+    "distance": [
+     0.00409,
+     0.00292,
+     0.00526
+    ],
+    "against A": [
+     0.00093,
+     -0.00148,
+     0.00335
+    ],
+    "verdict": "AS NEAR AS A"
+   },
+   "C": {
+    "signed": [
+     0.00147,
+     -0.00024,
+     0.00319
+    ],
+    "distance": [
+     0.00365,
+     0.00245,
+     0.00485
+    ],
+    "against A": [
+     0.00414,
+     0.00171,
+     0.00656
+    ],
+    "verdict": "AS NEAR AS A"
+   },
+   "E": {
+    "signed": [
+     -0.00288,
+     -0.00504,
+     -0.00072
+    ],
+    "distance": [
+     0.0051,
+     0.00359,
+     0.00662
+    ],
+    "against A": [
+     -0.00022,
+     -0.00255,
+     0.00212
+    ],
+    "verdict": "AS NEAR AS A"
+   }
+  }
+ },
+ "times": {
+  "cycles": 16,
+  "counted": 16,
+  "foreign_cores": [
+   1.0,
+   1.1,
+   1.1,
+   1.1,
+   1.3,
+   1.0,
+   1.1,
+   1.2,
+   1.0,
+   1.0,
+   1.1,
+   1.6,
+   1.0,
+   1.1,
+   1.1,
+   1.0,
+   1.0,
+   1.1
+  ],
+  "ended": "the plan's cycles are done",
+  "verdict": "READ",
+  "read": 16,
+  "clock_mhz": 2355.0,
+  "ms": {
+   "A": 1481.1,
+   "B": 1246.2,
+   "C": 1123.3,
+   "E": 1356.5
+  },
+  "changes": {
+   "no mask": {
+    "decides": true,
+    "saves_ms": [
+     124.52,
+     111.04,
+     138.0
+    ],
+    "verdict": "PAYS"
+   },
+   "decoding once": {
+    "decides": false,
+    "saves_ms": [
+     234.81,
+     230.67,
+     238.96
+    ],
+    "verdict": "PAYS"
+   },
+   "no mask after decoding once": {
+    "decides": false,
+    "saves_ms": [
+     122.96,
+     105.3,
+     140.62
+    ],
+    "verdict": "PAYS"
+   },
+   "both": {
+    "decides": false,
+    "saves_ms": [
+     357.77,
+     341.22,
+     374.33
+    ],
+    "verdict": "PAYS"
+   }
+  },
+  "peak_gb": {
+   "A": 29.86,
+   "B": 29.86,
+   "C": 29.76,
+   "E": 29.76
+  },
+  "kept_layers": {
+   "A": 17.33,
+   "B": 17.33,
+   "C": 17.33,
+   "E": 17.33
+  },
+  "allocation retries": {
+   "A": 0,
+   "B": 0,
+   "C": 0,
+   "E": 0
+  },
+  "card": {
+   "A": {
+    "frozen, forward": 346.3,
+    "frozen, gradient": 273.6,
+    "frozen, decoding once": 0.0,
+    "frozen, on decoded weights": 0.0,
+    "attention, flash": 0.0,
+    "attention, memory-efficient": 127.8,
+    "frozen": 619.8,
+    "attention": 127.8,
+    "all of the card": 1400.8,
+    "places": 3782,
+    "attention's kernels": {
+     "attention, memory-efficient": [
+      [
+       "fmha_cutlassB_bf16_aligned_64x64_k128_sm80(PyTorchMemEffAttention::Att",
+       48.0
+      ],
+      [
+       "fmha_cutlassF_bf16_aligned_64x128_rf_sm80(PyTorchMemEffAttention::Atte",
+       78.5
+      ]
+     ]
+    }
+   },
+   "B": {
+    "frozen, forward": 0.0,
+    "frozen, gradient": 0.0,
+    "frozen, decoding once": 124.2,
+    "frozen, on decoded weights": 235.7,
+    "attention, flash": 0.0,
+    "attention, memory-efficient": 127.8,
+    "frozen": 359.9,
+    "attention": 127.8,
+    "all of the card": 1141.0,
+    "places": 3782,
+    "attention's kernels": {
+     "attention, memory-efficient": [
+      [
+       "fmha_cutlassB_bf16_aligned_64x64_k128_sm80(PyTorchMemEffAttention::Att",
+       48.0
+      ],
+      [
+       "fmha_cutlassF_bf16_aligned_64x128_rf_sm80(PyTorchMemEffAttention::Atte",
+       78.5
+      ]
+     ]
+    }
+   },
+   "C": {
+    "frozen, forward": 0.0,
+    "frozen, gradient": 0.0,
+    "frozen, decoding once": 124.4,
+    "frozen, on decoded weights": 235.7,
+    "attention, flash": 33.6,
+    "attention, memory-efficient": 0.0,
+    "frozen": 360.0,
+    "attention": 33.6,
+    "all of the card": 1038.7,
+    "places": 3782,
+    "attention's kernels": {
+     "attention, flash": [
+      [
+       "void pytorch_flash::flash_bwd_dq_dk_dv_loop_seqk_parallel_kernel<Flash",
+       48.0
+      ],
+      [
+       "void pytorch_flash::flash_fwd_kernel<Flash_fwd_kernel_traits<128, 128,",
+       78.5
+      ],
+      [
+       "void pytorch_flash::flash_bwd_dot_do_o_kernel<true, Flash_bwd_kernel_t",
+       48.0
+      ],
+      [
+       "void pytorch_flash::flash_bwd_convert_dq_kernel<Flash_bwd_kernel_trait",
+       48.0
+      ]
+     ]
+    }
+   },
+   "E": {
+    "frozen, forward": 346.2,
+    "frozen, gradient": 273.1,
+    "frozen, decoding once": 0.0,
+    "frozen, on decoded weights": 0.0,
+    "attention, flash": 33.6,
+    "attention, memory-efficient": 0.0,
+    "frozen": 619.3,
+    "attention": 33.6,
+    "all of the card": 1298.2,
+    "places": 3782,
+    "attention's kernels": {
+     "attention, flash": [
+      [
+       "void pytorch_flash::flash_bwd_dq_dk_dv_loop_seqk_parallel_kernel<Flash",
+       48.0
+      ],
+      [
+       "void pytorch_flash::flash_fwd_kernel<Flash_fwd_kernel_traits<128, 128,",
+       78.5
+      ],
+      [
+       "void pytorch_flash::flash_bwd_dot_do_o_kernel<true, Flash_bwd_kernel_t",
+       48.0
+      ],
+      [
+       "void pytorch_flash::flash_bwd_convert_dq_kernel<Flash_bwd_kernel_trait",
+       48.0
+      ]
+     ]
+    }
+   }
+  },
+  "sizes": {
+   "512": {
+    "positions": [
+     510,
+     508,
+     504,
+     489
+    ],
+    "a_ms": 279.6,
+    "saves_ms": [
+     18.49,
+     6.17,
+     30.82
+    ],
+    "verdict": "PAYS LITTLE"
+   },
+   "1024": {
+    "positions": [
+     1024,
+     1020,
+     1018,
+     1014
+    ],
+    "a_ms": 494.1,
+    "saves_ms": [
+     33.63,
+     21.55,
+     45.72
+    ],
+    "verdict": "PAYS"
+   },
+   "2048": {
+    "positions": [
+     2040,
+     2028,
+     2028,
+     2025
+    ],
+    "a_ms": 978.5,
+    "saves_ms": [
+     71.26,
+     70.07,
+     72.45
+    ],
+    "verdict": "PAYS"
+   }
+  },
+  "it pays from": {
+   "positions": 510,
+   "below": "not tried"
+  },
+  "share from a size on": {
+   "512": [
+    1.0,
+    1.0
+   ],
+   "1024": [
+    0.998,
+    0.999
+   ],
+   "2048": [
+    0.998,
+    0.999
+   ]
+  },
+  "beside what was expected": "not set beside it: the card's clock was 2355.0 MHz"
+ },
+ "one expert": {
+  "verdict": "READ",
+  "why": [],
+  "pairs": 9,
+  "halves": {
+   "gate_up_lora_A": {
+    "verdict": "NOT CLEARLY FURTHER THAN A",
+    "times A": 1.01,
+    "A": 0.00506,
+    "A again": 0.00506,
+    "B": 0.00513,
+    "A from A again": 0.0,
+    "the rounded weights alone": 0.00587,
+    "B from the rounded weights": 0.00648,
+    "slope of A": -0.874,
+    "slope of B": 0.4073,
+    "moved by a repeat": [
+     0.1387,
+     0.02269,
+     0.0246
+    ]
+   },
+   "gate_up_lora_B": {
+    "verdict": "NOT CLEARLY FURTHER THAN A",
+    "times A": 1.08,
+    "A": 0.00448,
+    "A again": 0.00448,
+    "B": 0.00482,
+    "A from A again": 0.0,
+    "the rounded weights alone": 0.00539,
+    "B from the rounded weights": 0.0053,
+    "slope of A": -0.6974,
+    "slope of B": -0.02777,
+    "moved by a repeat": [
+     0.1419,
+     0.02055,
+     0.02385
+    ]
+   }
+  },
+  "heaviest token": [
+   [
+    4.4,
+    1,
+    3,
+    0,
+    1.0
+   ],
+   [
+    0.4754,
+    0,
+    8,
+    0,
+    1.0
+   ],
+   [
+    0.4087,
+    0,
+    1,
+    0,
+    1.0
+   ],
+   [
+    2.315,
+    1,
+    1,
+    0,
+    1.0
+   ],
+   [
+    0.5746,
+    1,
+    1,
+    0,
+    1.0
+   ],
+   [
+    0.2587,
+    1,
+    11,
+    0,
+    1.0
+   ],
+   [
+    0.3791,
+    1,
+    5,
+    0,
+    1.0
+   ],
+   [
+    0.9306,
+    1,
+    4,
+    0,
+    1.0
+   ],
+   [
+    0.8723,
+    0,
+    1,
+    0,
+    1.0
+   ],
+   [
+    4.198,
+    1,
+    3,
+    0,
+    1.0
+   ],
+   [
+    4.391,
+    1,
+    3,
+    0,
+    1.0
+   ],
+   [
+    4.509,
+    1,
+    3,
+    0,
+    1.0
+   ]
+  ]
+ },
+ "verdict": "the gradients: B AS NEAR AS A; C AS NEAR AS A; E AS NEAR AS A; the losses: B AS NEAR AS A; C AS NEAR AS A; E AS NEAR AS A; no mask: 125 ms a micro-batch (111 to 138), PAYS; decoding once (reported only): 235 ms a micro-batch (231 to 239), PAYS; no mask after decoding once (reported only): 123 ms a micro-batch (105 to 141), PAYS; both (reported only): 358 ms a micro-batch (341 to 374), PAYS; expert 103 of layer 18: gate_up_lora_A NOT CLEARLY FURTHER THAN A, 1.01 times A; gate_up_lora_B NOT CLEARLY FURTHER THAN A, 1.08 times A"
+}

@@ -1,11 +1,13 @@
 # How do I train and serve MoE models released in MXFP4 (gpt-oss, DeepSeek-V4)?
 <!-- summary: Choose an MXFP4 loading or native-byte execution route by model and task; gpt-oss arena training is refused, while its separate experimental expert-training path remains unlicensed. -->
 
-The loader can decode MXFP4 and re-quantise it to NF4, or load experts for an engine that computes on the released bytes. Loading a model does not establish that every training or residency route supports it. Choose the model and task first.
+gpt-oss and DeepSeek-V4 are released with their experts in MXFP4. The loader can decode MXFP4 and re-quantise it to NF4. Or an engine can compute on the released bytes.
+
+That a model loads does not mean every training or residency route supports it. Choose the model and the task first.
 
 ## Model, task and supported entry point
 
-The [capability register](../capabilities.json) and its `training_support` records distinguish these routes:
+Find your model and task in this table. The [capability file](../capabilities.json) records the same routes.
 
 | Model | Task | Entry point | Status and evidence |
 |---|---|---|---|
@@ -18,12 +20,17 @@ The [capability register](../capabilities.json) and its `training_support` recor
 | DeepSeek-V4 | Serve from released MXFP4 bytes in an arena | `enable_mxfp4_nvme_residency` after a relocation bake | Experimental capability; preserves native bytes and the model's epilogue. The recipe below uses this model. |
 | DeepSeek-V4 | Train against a native-byte arena | `arena_train=True`, then `enable_nvme_train_residency` | Experimental; [CPU specification tests](../../tests/test_mxfp4_arena_train.py) cover layout/staging/numerics, not real-weight convergence or performance. |
 
+In short:
+
+- **gpt-oss.** Load it as NF4, or serve its native MXFP4 bytes in the paged engine. The native-byte NVMe serving engine (`enable_mxfp4_nvme_residency`) and arena training are refused. Expert training is opt-in or experimental, as the table shows.
+- **DeepSeek-V4.** Load it as NF4, or serve from a native-byte arena. Arena serving and arena training are experimental.
+
 ## Two fidelity paths — choose before loading
 
 Only the second path keeps the checkpoint's original expert bytes.
 
-1. **Decode, then re-quantise to NF4.** The quantising branch of `load_moe_4bit_streaming` (`experts4bit_qlora/loader.py`) reads the released blocks and scales through `experts4bit_qlora.formats.mxfp4.dequantize_mxfp4` — verified bit-identical to transformers' reference decode in `tests/test_mxfp4_dequant.py` — and then builds the expert stack in the storage you asked for, NF4 by default: `GptOssExperts4bit.from_gptoss(..., quant_type=quant_type)` for gpt-oss and `DeepseekV4Experts4bit.from_deepseek_v4(..., quant_type=quant_type)` for DeepSeek-V4, each of which quantises the decoded stack through `Experts4bit.from_float`. The resulting base is an NF4 re-quantisation of an exact decode of the release; whether its expert adapters can train depends on the model and path above: the decode is bit-exact, the NF4 that follows it is the quantiser's output, and that — not the release — is the provenance of the served experts. Needs no arena and no kernel package. `verify_moe_4bit(model, strict=True)` proves the stack is 4-bit, not that it is the released bytes.
-2. **Native-byte path — retain the released MXFP4 blocks and scales.** For the DeepSeek-V4 arena route, relocate the checkpoint's own blocks and scales verbatim into an arena with `nvme_arena.bake_expert_tensors` (hash-preserving; the manifest's `bake_mode` records it) and bind it with `enable_mxfp4_nvme_residency` (serving through `mxfp4_grouped`'s native kernels) or `enable_nvme_train_residency` on an `arena=..., arena_train=True` load (training against the arena, gradient checkpointing required). The paged engine's native MXFP4 store — `enable_serve_experts_int4` on gpt-oss, which never re-quantises onto the int4 grid — is the all-VRAM form of the same idea. Here the checkpoint's expert bytes are what computes, and provenance is preserved end to end.
+1. **Decode, then re-quantise to NF4.** `load_moe_4bit_streaming` decodes the released blocks and scales, then quantises them to the storage you asked for, NF4 by default. The decode is verified bit-identical to transformers' reference decode. The experts you serve are the quantiser's output, not the released bytes. Whether you can train expert adapters on them depends on the model, as the table shows. This path needs no arena and no kernel package.
+2. **Native-byte path: keep the released MXFP4 blocks and scales.** For DeepSeek-V4, copy the checkpoint's own blocks and scales unchanged into an arena, then bind an engine to it. An arena is the expert weights written to a drive. For gpt-oss, `enable_serve_experts_int4` is the all-VRAM form of the same idea. On this path the checkpoint's own expert bytes do the computing.
 
 ## Symptoms
 
@@ -33,11 +40,15 @@ Only the second path keeps the checkpoint's original expert bytes.
 
 ## Why it happens
 
-MXFP4 (OCP microscaling FP4) stores two e2m1 nibbles per byte in blocks of 32 values sharing one e8m0 power-of-two scale. gpt-oss adds per-expert biases, interleaved gate/up rows and a clamped GLU; DeepSeek-V4 keeps SwiGLU with one-sided and two-sided clamps and stores its *dense* half as block-scaled FP8 ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)). Re-quantising these experts to a uniform int4 grid fails the quality gate because NF4's levels sit on e2m1's and int4's do not ([`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md)).
+MXFP4 (OCP microscaling FP4) stores two e2m1 nibbles per byte, in blocks of 32 values that share one e8m0 power-of-two scale. On top of that, gpt-oss adds per-expert biases, interleaved gate/up rows and a clamped GLU. DeepSeek-V4 keeps SwiGLU with one-sided and two-sided clamps, and stores its *dense* half as block-scaled FP8 ([`../DEEPSEEK-V4.md`](../DEEPSEEK-V4.md)).
+
+You cannot move these experts to a uniform int4 grid. That fails the quality test, because NF4's levels sit on e2m1's and int4's do not ([`../SERVING-THROUGHPUT.md`](../SERVING-THROUGHPUT.md)).
 
 ## Which project solves it
 
-**experts4bit-qlora** owns the model side: `formats.mxfp4.dequantize_mxfp4` (verified bit-identical to transformers' reference, `tests/test_mxfp4_dequant.py`), `arch/gptoss.py` (biases, de-interleave, clamped GLU, `GptOssExperts4bit`), `arch/deepseek_v4.py` (key map, FP8 dense side, `_apply_gate` epilogue), and the binding engines `engines/nvme_experts.py`, `engines/nvme_train.py` and `engines/int4_experts.py`. **grouped-nf4-gemm** ([GitHub](https://github.com/pjordanandrsn/grouped-nf4-gemm), [PyPI](https://pypi.org/project/grouped-nf4-gemm/)) owns the native MXFP4 kernels (`mxfp4_grouped`, including the decode GEMV), the relocation bake `nvme_arena.bake_expert_tensors`, and `mxfp4_residency`. Kernel-level questions belong there; `[fast]` is the seam.
+**experts4bit-qlora** owns the model side: the MXFP4 decode, the gpt-oss and DeepSeek-V4 expert code, and the engines that bind the experts to a model.
+
+**grouped-nf4-gemm** ([GitHub](https://github.com/pjordanandrsn/grouped-nf4-gemm), [PyPI](https://pypi.org/project/grouped-nf4-gemm/)) owns the native MXFP4 kernels, including the decode GEMV, and the arena bake. Take kernel-level questions there. The `[fast]` extra installs it.
 
 ## Install
 
@@ -47,6 +58,8 @@ pip install "experts4bit-qlora[train,fast]"  # loader plus the native-byte engin
 ```
 
 ## Smallest correct example
+
+This example serves DeepSeek-V4-Flash from its released MXFP4 bytes. First bake the arena. The bake relocates the bytes without re-quantising them.
 
 Needs: GPU + network + the DeepSeek-V4-Flash snapshot on local disk + local NVMe with room for the arena (147 GB of experts, claim `e4b.serve.deepseek-v4`).
 
@@ -58,6 +71,8 @@ bake_expert_tensors('/path/to/DeepSeek-V4-Flash', '/nvme/v4.mxarena',
                     name_template='layers.{layer}.ffn.experts.{expert}.{kind}',
                     kinds=V4_RESIDENCY_KINDS)"        # relocation: no re-quantisation
 ```
+
+Then load the model against the arena and bind the serving engine.
 
 Needs: the same GPU, the `[train]` and `[fast]` extras, and the arena baked above.
 
@@ -72,28 +87,34 @@ n = enable_mxfp4_nvme_residency(model, "/nvme/v4.mxarena",
 assert n > 0
 ```
 
-**DeepSeek-V4 only — experimental arena training:** load with `arena=..., arena_train=True`, then `enable_nvme_train_residency(model, arena, hot_rows=<expert count>)` with gradient checkpointing enabled ([`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)). The default NF4 loading path needs no arena and does not enable gpt-oss expert training: `load_moe_4bit_streaming("openai/gpt-oss-20b", ...)` then `verify_moe_4bit(model, strict=True)`.
+**To train against the arena (DeepSeek-V4 only, experimental):** load with `arena=..., arena_train=True`. Then call `enable_nvme_train_residency(model, arena, hot_rows=<expert count>)` with gradient checkpointing enabled ([`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)).
+
+**To take the default NF4 path instead:** call `load_moe_4bit_streaming("openai/gpt-oss-20b", ...)`, then `verify_moe_4bit(model, strict=True)`. It does not enable gpt-oss expert training.
 
 ## Expected result
 
-`enable_mxfp4_nvme_residency` returns the number of MoE modules bound (one per layer); a model loaded with `arena=` has its experts on `meta` and cannot run until an engine is bound. `enable_nvme_train_residency` returns the number of modules moved and refuses an undersized `hot_rows`. For the NF4 path, `verify_moe_4bit(model, strict=True)` returns without raising. The CPU spec for the MXFP4 training arena — layout resolution, staging into MXFP4-declared buffers, numerics against an oracle decoded from the source bytes — is `tests/test_mxfp4_arena_train.py`.
+- `enable_mxfp4_nvme_residency` returns the number of MoE modules it bound, one per layer.
+- A model loaded with `arena=` has its experts on `meta`. It cannot run until you bind an engine.
+- `enable_nvme_train_residency` returns the number of modules it moved. It refuses a `hot_rows` that is too small.
+- On the NF4 path, `verify_moe_4bit(model, strict=True)` returns without raising. That proves the stack is 4-bit, not that it is the released bytes.
 
 ## Supported scope
 
-- Families: gpt-oss (per-expert biases, clamped GLU, interleaved rows) and DeepSeek-V4 Flash / Pro (clamped SwiGLU, FP8 dense side).
-- Arena provenance: a relocation bake is hash-preserving, so the served bytes are the checkpoint's own; a quantize-at-bake NF4 arena is bit-identical to the quantiser's output, not to the release. The manifest records `bake_mode`.
+- Model families: gpt-oss and DeepSeek-V4 Flash / Pro.
+- A relocation bake preserves hashes, so the served bytes are the checkpoint's own. An arena quantised to NF4 at bake time holds the quantiser's output instead. The manifest's `bake_mode` records which one it is.
 - Version floors, all from `pyproject.toml`: the `fast` extra's floor is grouped-nf4-gemm >= 0.43.0 at this commit (validated by CI). Two lower feature floors are recorded in its comment ladder and sit below the current floor: training on an MXFP4 arena landed in grouped-nf4-gemm 0.12.0 (the `F8_E8M0` scale tag; below it `check_arena_geometry` raises `KeyError`), and the MXFP4 grouped kernels' 64-bit expert offset (grouped-nf4-gemm#205) in 0.14.0.
 - Environment: Linux, NVIDIA CUDA sm_80 or newer, Triton (Linux-only); CI tests Python 3.11.
 
 ## Limitations
 
-- A uniform int4 grid cannot serve MXFP4 experts. For gpt-oss, `enable_serve_experts_int4` never re-quantises onto the int4 grid; it installs the **native MXFP4 store** served through `mxfp4_grouped`'s decode GEMV. That store is opt-in and single-stream-oriented (batched rows fall back to NF4 when the stacks are kept via `E4B_INT4_KEEP_NF4=1`), and its quality claim is fidelity to the shipped bytes (0.0019 nats/token from their dequantized form, `e4b.serve.p44.gptoss.store-r12.kl-vs-bf16.2026-09-19`), not downstream quality.
-- `enable_fast` skips MXFP4-arena modules on purpose; their forward is wired by `nvme_experts`.
-- `enable_mxfp4_nvme_residency` refuses `ExpertsLoRA`-wrapped modules: under the arena loader the base buffers are on `meta`, and binding would discard the adapter. Serve from the arena or train against it, not both on one load.
-- `ExpertsLoRA` trains gpt-oss's biased, clamped experts on its unfused reference loop only, opt-in through `E4B_GPTOSS_EXPERT_LORA=1`; its cost against a fused route is unmeasured.
-- DeepSeek-V4's full-width resident load does not fit a small card; use the arena path.
-- A bf16 checkpoint's training arena is an NF4 quantise-at-bake (grouped-nf4-gemm's `nvme_bake_nf4`, [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)), not the native-byte path; `e4b.open.tr2-repro-gap` (reproducing the TR2 training receipt) stays open in the register.
-- Training on an MXFP4 arena has a CPU spec and a bench directory (`bench/mxfp4-arena-train/`) but no entry in the claims register: a capability, not a measured result.
+- A uniform int4 grid cannot serve MXFP4 experts. For gpt-oss, `enable_serve_experts_int4` installs a native MXFP4 store instead. The store is opt-in and built for a single stream. Batched rows fall back to NF4 if you keep the stacks with `E4B_INT4_KEEP_NF4=1`.
+- The quality result for that store is fidelity to the shipped bytes: 0.0019 nats/token from their dequantized form. It is not a measure of downstream quality.
+- `enable_fast` skips MXFP4-arena modules on purpose.
+- `enable_mxfp4_nvme_residency` refuses modules wrapped in `ExpertsLoRA`, because binding would discard the adapter. On one load, serve from the arena or train against it, not both.
+- `ExpertsLoRA` trains gpt-oss's experts only on its unfused reference loop. You opt in with `E4B_GPTOSS_EXPERT_LORA=1`. Its cost against a fused route is not measured.
+- DeepSeek-V4's full-width resident load does not fit a small card. Use the arena path.
+- A training arena for a bf16 checkpoint is quantised to NF4 at bake time, with grouped-nf4-gemm's `nvme_bake_nf4` ([`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md)). That is not the native-byte path.
+- Training on an MXFP4 arena is a capability, not a measured result. Its CPU tests (`tests/test_mxfp4_arena_train.py`) cover layout, staging and numerics, not convergence or performance on real weights.
 
 ## Related
 

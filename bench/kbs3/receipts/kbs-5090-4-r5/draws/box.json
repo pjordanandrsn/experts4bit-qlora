@@ -1,0 +1,16 @@
+{
+ "card": "NVIDIA GeForce RTX 5090",
+ "card_mib": "32607",
+ "driver": "595.99.02",
+ "disk_free_gb": 236,
+ "memory_gib": 119.7,
+ "cpu": "AMD Ryzen 7 5700X 8-Core Processor",
+ "physical_cores": 8,
+ "single_thread_mops": 30.28,
+ "plan_sha256": "a64ebf4395f22085eb3877e5eb045a28d0f490b468d5ec3606c1f8ba7c67c54c",
+ "python": [
+  3,
+  11,
+  13
+ ]
+}

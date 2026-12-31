@@ -1,5 +1,0 @@
-### Docs: our older Unsloth times on the RTX 5090 and 4090 say which route ran
-
-Our readings of Unsloth 2026.9.14 on the RTX 5090 selected its `grouped_mm` backend, and some of our text read as if a grouped kernel had run. PyTorch 2.12.1 has none for that card and ran a separate multiplication for each expert. Those times describe that version and route only. The 30 claim rows that give such a time now say so, and so do the six pages that quote one. By the same source the RTX 4090 took the same path, so the two rows and the two pages with its time say that as well.
-
-A count beside these times was mislabelled: 384 a step is how often Unsloth's `grouped_mm` backend was entered, not how often `torch._grouped_mm` was called, which was 2,688. Each of the 21 rows now gives the numbers of its own receipt. So do the Qwen3.6 row (320 and 2,240) and the torch 2.8 row (384 loop calls a step, not 96). No time or ratio depends on these counts, and no figure of merit, status or ratio changes. Amendment 85's page now says that e4b's prebound kernel launches were off on its box.

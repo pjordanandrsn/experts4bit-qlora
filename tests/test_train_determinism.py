@@ -251,7 +251,7 @@ def test_the_trainer_and_the_layer_major_step_wrap_their_backward():
     src = inspect.getsource(train.main)
     assert "enable_training_determinism()" in src and "with deterministic_backward():\n" in src
     i = src.index("with deterministic_backward():\n")
-    assert "(out.loss / GRAD_ACCUM).backward()" in src[i:i + 120]
+    assert "(loss / GRAD_ACCUM).backward()" in src[i:i + 120]
     assert src.index("enable_training_determinism()") < src.index("torch.manual_seed(")      # before any torch/CUDA work
     lm = inspect.getsource(layer_major)
     j = lm.index("with deterministic_backward():")

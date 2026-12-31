@@ -1,0 +1,209 @@
+{
+ "rules": "KBS-PREREG.md, KBS-PREREG-AMENDMENT-2.md, KBS-PREREG-AMENDMENT-3.md",
+ "one": {
+  "rules": "KBS-PREREG.md, KBS-PREREG-AMENDMENT-2.md, KBS-PREREG-AMENDMENT-3.md",
+  "first": {
+   "verdict": "THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION",
+   "commits": {
+    "experts4bit-qlora": "3ba15753aa3de66d4c125ade9af604bd2593d1ec",
+    "grouped-nf4-gemm": "7615b745a61ef9e61d4bf51911838fb9a124ae7b"
+   },
+   "host": {
+    "card": "NVIDIA GeForce RTX 5090",
+    "driver": "595.84",
+    "cpu": "AMD EPYC 7702P 64-Core Processor",
+    "physical_cores": 63,
+    "memory_gib": 279.1,
+    "single_thread_mops": 18.56,
+    "python": [
+     3,
+     11,
+     13
+    ]
+   },
+   "run": "kbr-5090-1-r2",
+   "core_at_the_start_mops": 18.49,
+   "core_at_the_door_mops": 18.56,
+   "of_the_class": true,
+   "F_ms": [
+    1739.9981754933833,
+    1788.9671595039545
+   ],
+   "D_ms": [
+    2233.1846310044057,
+    2205.551838000247
+   ],
+   "F_over_D": [
+    0.779155539285077,
+    0.7889173790950311,
+    0.8010834100624012,
+    0.8111199785383391
+   ],
+   "held_out_F_minus_D": 0.00167,
+   "gradient_digests": [
+    "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec"
+   ],
+   "peak_bytes": 23791695872
+  },
+  "second": {
+   "verdict": "THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION",
+   "commits": {
+    "experts4bit-qlora": "4807f8a0ffe91fa7a31bb947a343d8cd24fd31ba",
+    "grouped-nf4-gemm": "4dd4f227dfc5bc9b40640e9f775ada5f00037fc6"
+   },
+   "host": {
+    "card": "NVIDIA GeForce RTX 5090",
+    "driver": "595.99.02",
+    "cpu": "AMD EPYC 7402 24-Core Processor",
+    "physical_cores": 48,
+    "memory_gib": 483.6,
+    "single_thread_mops": 18.53,
+    "python": [
+     3,
+     11,
+     13
+    ]
+   },
+   "run": "kbs-5090-3",
+   "core_at_the_start_mops": 18.65,
+   "core_at_the_door_mops": 18.53,
+   "of_the_class": true,
+   "F_ms": [
+    1852.7646493166685,
+    1856.3067861832678
+   ],
+   "D_ms": [
+    2290.325399953872,
+    2263.908830471337
+   ],
+   "F_over_D": [
+    0.8089525834861648,
+    0.8183919000532058,
+    0.810499148383306,
+    0.819956511144838
+   ],
+   "held_out_F_minus_D": 0.000845,
+   "gradient_digests": [
+    "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec"
+   ],
+   "peak_bytes": 23791693824
+  },
+  "one_gradient_digest_on_both": true,
+  "another_card": "shown by the cards' own ids",
+  "spread_of_F": {
+   "lowest_ms": 1739.9981754933833,
+   "highest_ms": 1856.3067861832678,
+   "between_the_two_draws_ms": [
+    48.96898401057115,
+    3.5421368665993214
+   ],
+   "second_mean_minus_first_ms": 90.05305025129928,
+   "draws_under_the_bar": 4
+  },
+  "says": "MET BY THE TESTED COMMITS ON THE FIRST MACHINE, AND BY THE RELEASE'S CODE ON ANOTHER"
+ },
+ "two": {
+  "rules": "KBS-PREREG.md, KBS-PREREG-AMENDMENT-2.md, KBS-PREREG-AMENDMENT-3.md",
+  "first": {
+   "verdict": "THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION",
+   "commits": {
+    "experts4bit-qlora": "3ba15753aa3de66d4c125ade9af604bd2593d1ec",
+    "grouped-nf4-gemm": "7615b745a61ef9e61d4bf51911838fb9a124ae7b"
+   },
+   "host": {
+    "card": "NVIDIA GeForce RTX 5090",
+    "driver": "595.84",
+    "cpu": "AMD EPYC 7702P 64-Core Processor",
+    "physical_cores": 63,
+    "memory_gib": 279.1,
+    "single_thread_mops": 18.56,
+    "python": [
+     3,
+     11,
+     13
+    ]
+   },
+   "run": "kbr-5090-1-r2",
+   "core_at_the_start_mops": 18.49,
+   "core_at_the_door_mops": 18.56,
+   "of_the_class": true,
+   "F_ms": [
+    1739.9981754933833,
+    1788.9671595039545
+   ],
+   "D_ms": [
+    2233.1846310044057,
+    2205.551838000247
+   ],
+   "F_over_D": [
+    0.779155539285077,
+    0.7889173790950311,
+    0.8010834100624012,
+    0.8111199785383391
+   ],
+   "held_out_F_minus_D": 0.00167,
+   "gradient_digests": [
+    "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec"
+   ],
+   "peak_bytes": 23791695872
+  },
+  "second": {
+   "verdict": "THE REGISTERED REQUIREMENT IS MET ON THIS CONFIGURATION",
+   "commits": {
+    "experts4bit-qlora": "4807f8a0ffe91fa7a31bb947a343d8cd24fd31ba",
+    "grouped-nf4-gemm": "4dd4f227dfc5bc9b40640e9f775ada5f00037fc6"
+   },
+   "host": {
+    "card": "NVIDIA GeForce RTX 5090",
+    "driver": "595.99.02",
+    "cpu": "AMD Ryzen 7 5700X 8-Core Processor",
+    "physical_cores": 8,
+    "memory_gib": 119.7,
+    "single_thread_mops": 30.28,
+    "python": [
+     3,
+     11,
+     13
+    ]
+   },
+   "run": "kbs-5090-4-r5",
+   "core_at_the_start_mops": 30.33,
+   "core_at_the_door_mops": 30.28,
+   "of_the_class": false,
+   "F_ms": [
+    1397.5423550145933,
+    1389.5464059896767
+   ],
+   "D_ms": [
+    1724.291071499465,
+    1713.5484074970009
+   ],
+   "F_over_D": [
+    0.8105025758784873,
+    0.8155838194591765,
+    0.8058653373303788,
+    0.8109175089015446
+   ],
+   "held_out_F_minus_D": 0.000275,
+   "gradient_digests": [
+    "1e09edbe985b7e1f883adbe843b778dca422c8ffbbb16a1b9843df98cadc42ec"
+   ],
+   "peak_bytes": 23791812608
+  },
+  "one_gradient_digest_on_both": true,
+  "another_card": "shown by the cards' own ids",
+  "spread_of_F": {
+   "lowest_ms": 1389.5464059896767,
+   "highest_ms": 1788.9671595039545,
+   "between_the_two_draws_ms": [
+    48.96898401057115,
+    7.9959490249166265
+   ],
+   "second_mean_minus_first_ms": -370.93828699653386,
+   "draws_under_the_bar": 4
+  },
+  "says": "MET BY THE TESTED COMMITS ON THE FIRST MACHINE, AND BY THE RELEASE'S CODE ON ANOTHER, WHICH IS NOT OF THE NAMED CLASS (a host outside the named class: one core read 30.33 Mops at the start and 30.28 at the door)"
+ },
+ "by_the_plan_alone": "THE RELEASE IS NOT CLEARED: ITS CODE HAS NOT MET THE REQUIREMENT ON TWO MACHINES OF THE CLASS",
+ "says": "THE RELEASE'S CODE MET THE REQUIREMENT ON TWO MACHINES, ONE OF THE CLASS AND ONE WITH A FASTER PROCESSOR"
+}

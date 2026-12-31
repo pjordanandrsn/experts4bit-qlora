@@ -283,3 +283,20 @@ def test_the_host_budget_counts_the_pinned_blocks_not_the_payload(monkeypatch):
     assert all(torch.equal(rows.host[n], rows.h.home[n].flip(0)) for n in sizes)
     rows, pinned = _rows_for(monkeypatch, sizes, 0)                  # the stored order needs no second copy
     assert not pinned and rows.stats["host_bytes"] == 0
+
+
+def test_the_base_fingerprint_does_not_read_a_partial_stack(ckpt, monkeypatch, exact):
+    """A stock step leaves its first layer staged with the routed rows alone. The adapter's manifest is written right then, and it
+    is about the whole base in host memory."""
+    from experts4bit_qlora.adapter_schema import quant_fingerprint
+
+    model = _model(ckpt, monkeypatch, reroute=True)            # a step that asks for some experts only
+    before = quant_fingerprint(model, "experts", source="offload_homes")["sha256"]
+    _step(model, "stock")
+    left = [h for h in offload_handles(model) if h.staged]
+    assert exact and [h._exact_rows is not None and len(h._exact_rows) < E for h in left] == [True]
+    assert quant_fingerprint(model, "experts", source="offload_homes")["sha256"] == before
+    with pytest.raises(ValueError, match="evicted to host memory"):
+        quant_fingerprint(model, "experts", source="resident")
+    left[0].home["down_proj"].view(-1)[0] ^= 1
+    assert quant_fingerprint(model, "experts", source="offload_homes")["sha256"] != before

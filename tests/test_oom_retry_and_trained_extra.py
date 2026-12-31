@@ -155,10 +155,10 @@ class _Model(torch.nn.Module):
     def forward(self, input_ids, labels=None, attention_mask=None):
         if self.training:
             self.forwards += 1
-            self.held += [weakref.ref(t) for t in (input_ids, labels, attention_mask)]
+            self.held += [weakref.ref(t) for t in (input_ids, labels, attention_mask) if t is not None]
             if self.forwards in self.fail_at and not self.backward_fails:
                 raise self.error()
-            self.step_rows.append(([int(x) for x in input_ids[:, 0]], int(attention_mask.sum())))
+            self.step_rows.append(([int(x) for x in input_ids[:, 0]], None if attention_mask is None else int(attention_mask.sum())))
         x = input_ids[:, 0].float().mean()
         loss = x * (self.lora_A.sum() + self.lora_B.sum()) + self.gate.weight.sum() + self.base.weight.sum()
         if self.training:
@@ -252,6 +252,20 @@ def test_a_retry_neither_repeats_nor_skips_a_row(monkeypatch, tmp_path, fail_at,
     assert got.lrs == clean.lrs                                                     # a failed attempt moves no schedule
     for mbs, grad in got.steps:                                                     # and no failed forward left a gradient
         assert grad == pytest.approx(sum(sum(ids) / len(ids) for ids, _ in mbs) / ACCUM, rel=1e-5)
+
+
+@pytest.mark.parametrize("layer_major", [False, True], ids=["standard", "layer-major"])
+def test_without_the_padding_mask_the_rows_and_the_token_count_stay(monkeypatch, tmp_path, layer_major):
+    """E4B_TRAIN_PAD_MASK=0 reaches every training forward, a retried step's too, and changes neither the rows nor what is counted."""
+    monkeypatch.delenv(train.PAD_MASK_ENV, raising=False)
+    length = {r["input_ids"][0]: len(r["input_ids"]) for r in _rows(90)}
+    told = lambda r: int(next(x for x in r.lines if f"step {STEPS}/{STEPS}" in x).split("(")[1].split(", ")[1].split()[0])  # noqa: E731
+    a = _run(monkeypatch, tmp_path / "a", _rows(90), (15,), layer_major)
+    monkeypatch.setenv(train.PAD_MASK_ENV, "0")
+    b = _run(monkeypatch, tmp_path / "b", _rows(90), (15,), layer_major)
+    assert all(k is not None for _, k in a.model.step_rows) and all(k is None for _, k in b.model.step_rows)
+    assert a.rows == b.rows and b.alive == [0]
+    assert told(a) == told(b) == round(sum(length[i] for i in b.rows) / 1e-9)       # the padding is never counted
 
 
 def test_out_of_memory_at_the_smallest_budget_is_still_an_error(monkeypatch, tmp_path):

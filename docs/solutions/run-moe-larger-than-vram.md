@@ -1,11 +1,18 @@
 # How can I run a Mixture-of-Experts model larger than my GPU's VRAM?
 <!-- summary: Choose a residency path by workload and by the memory tier that ran out: pinned-host expert streaming, dense offload, profiled hot residency, or an NVMe arena. -->
 
-**This is the decision page**: choose by workload and by the memory tier that ran out. Model-level integration — the loaders and the `experts4bit-qlora` engines that bind pinned host RAM or an NVMe arena to a real model — is [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md); the arena bake, reader and tier primitives themselves are the kernel package's page, [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
+Most of a Mixture-of-Experts (MoE) model is experts, and each token uses only a few of them. So the whole model does not have to sit on the card. This page helps you choose where the rest goes.
 
-Start from what ran out. If the 4-bit experts exceed VRAM, `load_moe_4bit_streaming(..., offload=True)` homes them in pinned host RAM and streams one layer at a time; if the dense side does not fit, `enable_dense_offload`; if the experts do not fit host RAM either, an NVMe arena; if you have spare VRAM to trade at serve time, `enable_pipelined_residency` with hot sets chosen from a routing profile.
+Start from what ran out:
 
-Four things to hold before choosing. **Fitting is not a speed claim.** **Layer-granular host streaming is the capacity floor** — it is what makes the model run at all. **Profiled or paged residency is the serving-performance path.** **Absolute throughput is host-specific**: only ratios travel between hosts (claim `e4b.host.ratios-travel-absolutes-do-not`).
+- **The 4-bit experts do not fit in VRAM.** Load with `load_moe_4bit_streaming(..., offload=True)`. The experts stay in pinned host RAM and go to the card one layer at a time.
+- **The dense side does not fit.** The dense side is the rest of the model: attention and embeddings. Add `enable_dense_offload`.
+- **The experts do not fit in host RAM either.** Keep them in an NVMe arena, which is the expert weights written to a drive.
+- **You are serving and have VRAM to spare.** Keep the most used experts on the card with `enable_pipelined_residency`.
+
+Fitting is not a speed claim. Host streaming is what makes the model run at all. Profiled or paged residency is the path for serving speed. Absolute speed is specific to the machine; only ratios carry over.
+
+To wire a path into a real model, see [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md). For the arena format and its reader, see the kernel package's [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
 
 ## First choose the workload
 
@@ -14,12 +21,12 @@ Four things to hold before choosing. **Fitting is not a speed claim.** **Layer-g
 | QLoRA training | pinned-host 4-bit expert streaming (`offload=True`; `OFFLOAD_EXPERTS=1` in the trainer) | NVMe training residency (`enable_nvme_train_residency`) when host RAM also runs out |
 | Serving / generation | streaming, or profiled residency (`hot_sets_from_profile` + `enable_pipelined_residency`) | the NVMe arena (`enable_nvme_residency`, `enable_mxfp4_nvme_residency`) when the expert store exceeds host RAM |
 
-## What fits, from the register
+## What fits
 
-Training and serving are different workloads measured on different hardware; the two examples below share nothing but the register, and neither implies a throughput.
+Two measured examples. Both show that the model fits, not how fast it runs.
 
-- **Training** — claim `e4b.train.frontier.qwen3.a2000-12gb.2026-10-02` (measured): with `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B trains TC1's matched set (fp32 adapters) at micro-batch 1 × accum 8 at 10.463 GB peak allocated on an RTX A2000 12 GB (one draw; micro-batch 2 ran out of memory on that shared card). An older 5-step reading, `e4b.offload.fits-30b-class` (7.16 GB, and 8.47 GB for Gemma-4-26B-A4B), was not reproduced. Fit, not speed.
-- **Serving** — claim `e4b.serve.deepseek-v4` (measured): DeepSeek-V4-Flash, 284B parameters, loads in about 10 s at 8.74 GiB peak VRAM and generates with its 147 GB expert arena served from disk. Fit, not speed: that path's decode rate is a property of the host link and is not quoted here.
+- **Training.** With `OFFLOAD_EXPERTS=1`, Qwen3-30B-A3B trained with fp32 adapters on an RTX A2000 12 GB at micro-batch 1 × accum 8. Peak allocated GPU memory was 10.463 GB in one run. Micro-batch 2 ran out of memory on that shared card.
+- **Serving.** DeepSeek-V4-Flash, with 284B parameters, loads in about 10 s at 8.74 GiB peak VRAM. Its 147 GB expert arena is served from disk.
 
 ```text
 VRAM overflow
@@ -39,11 +46,13 @@ Host-RAM overflow
 
 ## Why it happens
 
-A MoE's weights are mostly experts, and each token touches only its top-k of them, so the whole model never has to be resident: the dense side plus one layer's experts is enough for a forward, and at decode only the routed rows are needed. What ran out decides where the rest lives — pinned host RAM across PCIe, or an on-disk arena read at the device link — and frozen 4-bit storage keeps the bytes that move small.
+A MoE's weights are mostly experts, and each token uses only its top-k of them. For a forward pass, the card needs the dense side plus one layer's experts. At decode it needs only the experts each token is routed to.
+
+Everything else can wait in pinned host RAM or in an arena on disk. Frozen 4-bit storage keeps the bytes that have to move small.
 
 ## Which project solves it
 
-**experts4bit-qlora** decides which expert bytes are where: the streaming loader with `offload=True`, `enable_dense_offload` for the non-expert weights, `hot_sets_from_profile` for choosing resident experts, `enable_pipelined_residency` for the serve-time hot/cold split, and the `enable_nvme_*` engines. **grouped-nf4-gemm** ([GitHub](https://github.com/pjordanandrsn/grouped-nf4-gemm), [PyPI](https://pypi.org/project/grouped-nf4-gemm/)) supplies the fused grouped GEMM the pipelined engine runs on and the arena reader and tier the NVMe engines bind to; `[fast]` is the seam.
+**experts4bit-qlora** decides where the expert weights live. **grouped-nf4-gemm** ([GitHub](https://github.com/pjordanandrsn/grouped-nf4-gemm), [PyPI](https://pypi.org/project/grouped-nf4-gemm/)) supplies the kernels and the arena reader that these paths run on. The `[fast]` extra installs it.
 
 | what ran out | call | needs |
 |---|---|---|
@@ -78,31 +87,37 @@ model.eval()
 # do NOT call model.to("cuda"): the experts live in pinned host RAM by design
 ```
 
-Or from the CLI: `MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 BENCH_TOKENS=128 python -m experts4bit_qlora.infer` (without `MODEL`, `infer` loads `allenai/OLMoE-1B-7B-0924`). Dense side too large too? `enable_dense_offload(model, "cuda")` composes with it.
+Or from the command line: `MODEL=Qwen/Qwen3-30B-A3B OFFLOAD_EXPERTS=1 BENCH_TOKENS=128 python -m experts4bit_qlora.infer`. Without `MODEL`, `infer` loads `allenai/OLMoE-1B-7B-0924`.
+
+If the dense side is too large as well, add `enable_dense_offload(model, "cuda")`.
 
 ## Expected result
 
-`verify_moe_4bit(model, strict=True)` returns without raising, and `torch.cuda.max_memory_allocated()` during a forward stays near one layer's experts plus the dense side rather than the whole model. `enable_dense_offload` returns a non-empty list of per-layer handles, described by `dense_offload_report(handles)`; its `all_pinned` covers host-resident layers only, and is `None` when every dense home is served from disk. Every `enable_*` returns a count or a non-empty handle list, or raises — assert it.
+- `verify_moe_4bit(model, strict=True)` returns without an error.
+- During a forward pass, `torch.cuda.max_memory_allocated()` stays near one layer's experts plus the dense side, not the whole model.
+- `enable_dense_offload` returns a non-empty list of handles, and `dense_offload_report(handles)` describes them.
+- Every `enable_*` call returns a count or a non-empty list of handles, or raises. Check what it returns.
 
 ## Supported scope
 
-- Families: those of the loader ([`bitsandbytes-moe-load-in-4bit-still-ooms.md`](bitsandbytes-moe-load-in-4bit-still-ooms.md)). Offload identity is tested on nf4 / int8 / bf16; fp4 / fp8 / fp16 ride the same code path ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)).
-- Offload training requires gradient checkpointing (either kind); the shipped trainer always enables it. Attach offload or NVMe engines before `enable_fast_train`.
+- Model families: the same as the loader ([`bitsandbytes-moe-load-in-4bit-still-ooms.md`](bitsandbytes-moe-load-in-4bit-still-ooms.md)).
+- Offload is tested with nf4, int8 and bf16 storage. fp4, fp8 and fp16 use the same code path ([`../STORAGE-MODES.md`](../STORAGE-MODES.md)).
+- Training with offload needs gradient checkpointing. The shipped trainer always turns it on. Attach offload or NVMe engines before `enable_fast_train`.
 - Environment: Linux, NVIDIA CUDA, torch>=2.2, bitsandbytes>=0.43, transformers>=5.0; CI tests Python 3.11. Residency engines need grouped-nf4-gemm at the `fast` extra's floor in `pyproject.toml` (grouped-nf4-gemm >= 0.43.0 at this commit; validated by CI), with Triton (Linux-only) on an sm_80-or-newer GPU.
 
 ## Limitations
 
-- Bulk layer-granular offload is PCIe-bound for decode at 26–30B scale; the v0 decode grid in [`../INFERENCE.md`](../INFERENCE.md) is **superseded** for decode by the pipelined and paged engines (claim `e4b.retired.inference-md-decode-grid`).
-- Pick hot sets from a routing histogram (`E4B_EXPERT_PROFILE`, `hot_sets_from_profile`), never by index: an index-ordered set is a uniform random draw. The gain is a property of the host link and did not replicate on a fat-PCIe box ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
-- `enable_pipelined_residency` accepts the `ExpertsLoRA` wrapper the loader installs and patches its base. The patch runs only while the wrapper delegates to the base (eval mode, `no_grad`, an adapter that provably contributes nothing — an untrained `B`); with a trained adapter it installs, never runs, and warns, which is why `experts4bit_qlora.serve` treats residency and trained adapters as mutually exclusive. Assert the count and check the served path ([`../CHOOSING.md`](../CHOOSING.md), [`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
-- `enable_hot_residency` is deprecated in favour of `enable_pipelined_residency`.
-- Absolutes are host-specific; only ratios travel (claim `e4b.host.ratios-travel-absolutes-do-not`).
+- Offloading whole layers is slow for decode at 26–30B scale, because every layer crosses PCIe. For serving, use the pipelined or paged engines.
+- Choose the experts that stay on the card from a routing profile (`E4B_EXPERT_PROFILE`, `hot_sets_from_profile`), never by index. The gain depends on the host link, and one machine with a fast link showed none ([`../RESIDENCY-ENGINES.md`](../RESIDENCY-ENGINES.md)).
+- `enable_pipelined_residency` runs only in eval mode under `no_grad`, with an untrained adapter. With a trained adapter it installs and warns but never runs, so a positive count is not enough: check the served path. `experts4bit_qlora.serve` treats residency and trained adapters as mutually exclusive ([`../CHOOSING.md`](../CHOOSING.md)).
+- `enable_hot_residency` is deprecated. Use `enable_pipelined_residency`.
+- A speed measured on one machine does not carry over to another. Only ratios do.
 
 ## Use this page when…
 
-- **you are choosing** a path by workload and by the memory tier that ran out — this page, the decision/router page.
-- **you are wiring a model** — `load_moe_4bit_streaming(..., offload=True)`, the arena loader (`arena=`, `arena_train=True`), `enable_nvme_residency` / `enable_mxfp4_nvme_residency` / `enable_nvme_train_residency` — [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md), the model-level integration page.
-- **you are baking, reading or sizing the tier itself** — `nvme_bake_nf4`, `bake_expert_tensors`, the reader, `ColdTier`, `capacity_for_bytes` — the kernel package's [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
+- **You are choosing a path** by workload and by the memory that ran out: this page.
+- **You are wiring a model**: [`offload-moe-experts-to-cpu-or-nvme.md`](offload-moe-experts-to-cpu-or-nvme.md).
+- **You are baking, reading or sizing the arena itself**: the kernel package's [stream-moe-experts-from-host-or-nvme.md](https://github.com/pjordanandrsn/grouped-nf4-gemm/blob/main/docs/solutions/stream-moe-experts-from-host-or-nvme.md).
 
 ## Related
 

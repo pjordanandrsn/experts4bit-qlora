@@ -1,0 +1,98 @@
+{
+ "seeds": 6,
+ "why": [],
+ "with": {
+  "GNF4_DECODED_FROM_ROWS": "on",
+  "E4B_TRAIN_PAD_MASK": "0",
+  "E4B_TRAIN_PAD_EXPERTS": "0"
+ },
+ "held-out loss": {
+  "before": 3.3151,
+  "today": [
+   1.02585,
+   1.02291,
+   1.02321,
+   1.02572,
+   1.02449,
+   1.02265
+  ],
+  "new": [
+   1.02569,
+   1.02279,
+   1.0219,
+   1.0221,
+   1.0233,
+   1.02146
+  ]
+ },
+ "training loss": {
+  "today": [
+   1.23069,
+   1.23072,
+   1.23024,
+   1.23044,
+   1.23096,
+   1.23074
+  ],
+  "new": [
+   1.23012,
+   1.23132,
+   1.2304,
+   1.2307,
+   1.23063,
+   1.23079
+  ]
+ },
+ "higher by": {
+  "held-out": [
+   -0.00124,
+   -0.00254,
+   7e-05
+  ],
+  "training": [
+   2e-05,
+   -0.00034,
+   0.00038
+  ]
+ },
+ "between today's seeds": 0.00139,
+ "seconds of training": {
+  "today": [
+   304.3,
+   302.9,
+   301.7,
+   303.6,
+   298.8,
+   299.7
+  ],
+  "new": [
+   143.7,
+   138.7,
+   139.1,
+   139.4,
+   137.8,
+   137.6
+  ]
+ },
+ "saves_s": [
+  162.5,
+  160.9,
+  164.1
+ ],
+ "share": 0.538,
+ "time": "PAYS",
+ "tokens a second": {
+  "today": 1042,
+  "new": 2256
+ },
+ "peak_gb": {
+  "today": 23.93,
+  "new": 25.38
+ },
+ "each": {
+  "held-out": "AS GOOD",
+  "training": "AS GOOD"
+ },
+ "verdict": "training AS GOOD (held-out loss -0.12%, -0.25% to +0.01%; training loss +0.00%, -0.03% to +0.04%); time PAYS (162.5 s, 54%)",
+ "says": "AS GOOD"
+}

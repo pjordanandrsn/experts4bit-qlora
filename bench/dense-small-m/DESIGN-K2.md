@@ -217,7 +217,7 @@ K2's kernel lives in grouped-nf4-gemm, so it reaches serving in three steps:
    package);
 3. the e4b release.
 
-Releases go one wave per Chicago day, with Jordan's yes. This note schedules none of them. The kernel's microbench can
+Releases go one wave per Chicago day, with the owner's yes. This note schedules none of them. The kernel's microbench can
 read a grouped-nf4-gemm commit before its release. The e4b route can merge before the bump, refusing by name when the
 installed package lacks `GEMV_I8_MAX_ROWS`.
 

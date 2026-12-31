@@ -12,6 +12,9 @@
 | `kbs-5090-1-r1` (EPYC 7K62) | the release's | 18.30 / 18.22 Mops | 1761.0, 1822.5 | 2247.1, 2218.5 | 0.784 to 0.821 |
 | `kbs-5090-2-r4` (Ryzen 9 7950X) | the release's | 30.53 / 32.66 Mops | 1153.3, 1141.9 | 1419.6, 1420.3 | 0.804 to 0.812 |
 
+**Repeated on 2026-12-30 on the commits that go out, and met again on two other machines.** On 2026-12-29 both releases got more package code, lane DNM's training switches, all off by default
+([results](../dnm/RESULTS-dnm.md)). The table above and what follows it are about the code before that. [The repeat](#the-repeat-on-the-commits-that-go-out) is about 0.61.0 and 0.54.0 as they are published.
+
 F keeps whole layers under 24.0 GB; D is both packages as installed. Qwen3-30B-A3B in NF4, r 16, four micro-batches of two rows a step. A time is the median of steps 11 to 60, with the profiler on in
 steps 58 to 60. Order D F F D on each box, none repeated, none void.
 
@@ -28,7 +31,7 @@ Registered in [`KBS-PREREG.md`](KBS-PREREG.md) ([#2391](https://github.com/pjord
 - experts4bit-qlora at `1d54d01557ac6562855a9404d1152dd0af84a9d8`, package tree `f8a9fcd0f66ab70a258c80d10e21085309e627da`, and grouped-nf4-gemm at `00b10cb020adf9c0d37888bf418616b7cbe6063e`,
   tree `kernel/` `dce80a7982d713898258b3e02dd5120749bff026`; torch 2.14.1, transformers 5.18.0, and Triton 3.7.1, installed separately and
   outside the range that torch declares.
-- **The same code as the release's commits, compared by git and not run again:** experts4bit-qlora at `2e3c374f83551dfddae76fd91a123d836ac3d618` has the same package tree, and grouped-nf4-gemm 0.54.0 at
+- **The same code as the releases' commits of 2026-12-25, compared by git and not run again:** experts4bit-qlora at `2e3c374f83551dfddae76fd91a123d836ac3d618` has the same package tree, and grouped-nf4-gemm 0.54.0 at
   `fff2909bf4c3ed6ca2fc1582ab4876111a5b383b` the same `kernel/` and `gnf4_native/`.
 - In each of the 240 steps of each box every count that the plan names was exact, and no counted path fell back.
 
@@ -65,8 +68,41 @@ None of these began a card test, so by the plan none is a result.
 - The author, the maintainer and the reviewer read no step time, median or score until both boxes had ended, and amendment 2 was written before that. Each then scored the runs alone, with the same
   decision and numbers.
 
+## The repeat on the commits that go out
+
+Asked by [amendment 3](KBS-PREREG-AMENDMENT-3.md), which was public before a machine was rented: the same requirement of experts4bit-qlora at `4807f8a0ffe91fa7a31bb947a343d8cd24fd31ba`, package tree
+`e33a1765b40157c9ee8be7b6600db0c8142a3fbb`, and grouped-nf4-gemm at `4dd4f227dfc5bc9b40640e9f775ada5f00037fc6`, tree `kernel/` `16f7eb13884c10efd4dc643348cff94b209ad1a6`. No variable was set, so every new switch was off.
+
+**The code that goes out met the requirement on two machines, one of the class and one with a faster processor.** By the first plan alone it is not established, as before: that asks for two of the class.
+
+| machine | one core, start / door | F, ms a step | D, ms a step | F over D |
+|---|---:|---|---|---|
+| `kbs-5090-3` (EPYC 7402) | 18.65 / 18.53 Mops | 1852.8, 1856.3 | 2290.3, 2263.9 | 0.809 to 0.820 |
+| `kbs-5090-4-r5` (Ryzen 7 5700X) | 30.33 / 30.28 Mops | 1397.5, 1389.5 | 1724.3, 1713.5 | 0.806 to 0.816 |
+
+| | `kbs-5090-3` | `kbs-5090-4-r5` |
+|---|---|---|
+| gradients at step 43, F against D and D against itself | the same bytes in 576 of 576 tensors | the same bytes in 576 of 576 tensors |
+| held-out loss, F minus D | +0.0008 | +0.0003 |
+| highest allocated peak | 23,791,693,824 bytes | 23,791,812,608 bytes |
+
+- **One file of the package changed after it:** `adapter_schema.py`, which takes the fingerprint of the frozen base for an adapter's manifest. It runs before and after training, in no step.
+- **The gradients have the digest of 2026-12-25**, on both machines. With the new switches off, nothing changed a byte.
+- **No gain or loss between the two codes is read from the times.** They were taken on other machines. On the machine of the class both arms were slower than on the two before it.
+- **Every written prediction held:** F between 1,700 and 1,880 ms and F over D between 0.77 and 0.83 on the machine of the class, F under 1,880 ms on the other, peaks within 1 MB of the first machine's, and that digest.
+- PyTorch reserved 25.31 GB at most and the whole card is estimated at 25.99 GB, so this is not for a 24 GB card either.
+- Order D F F D on each box, none repeated, none void. Receipts: [`kbs-5090-3`](../kbs3/receipts/kbs-5090-3/README.md), [`kbs-5090-4-r5`](../kbs3/receipts/kbs-5090-4-r5/README.md).
+
+Five attempts at the second machine were no start. After the first four, [amendment 4](KBS-PREREG-AMENDMENT-4.md) allowed four more. No step time of the repeat had been read then, and the first one with kept layers was written six minutes later.
+
+| attempt | why it ended |
+|---|---|
+| `kbs-5090-4`, `-r2`, `-r4` | still loading after 600 s |
+| `kbs-5090-4-r1` | it came up and let nobody in |
+| `kbs-5090-4-r3` | clock check: 555 MHz under load where 2,700 is asked, held by the power limit |
+
 ## Limits
 
-- A second machine of the class is still wanted. It needs its own amendment and will be published beside this, a miss included.
+- A second machine of the class is still wanted. The repeat gave one more of the class, but with other code. A next one needs its own amendment and will be published beside this, a miss included.
 - One model, one recipe, one text, two draws an arm. Not tested: another limit, longer rows, fp32 expert adapters, a newer Triton in these draws, a 24 GB card, other trainers.
 - No part's own share was read. Whether the release is as fast as the tested commits was not asked: no two boxes ran both.

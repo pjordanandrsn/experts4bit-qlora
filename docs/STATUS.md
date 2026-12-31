@@ -1,21 +1,38 @@
 # Status — what this package does, what is current, what is open
 
-**As of 2026-12-19, version 0.60.0** (the version of record is `pyproject.toml`'s). This page states the current
-position in each area, with the claim id behind each number; [`docs/claims.json`](claims.json) holds every claim's full
-text and evidence. The dated narrative behind these positions, with the readings they replaced and why, is
-[`STATUS-RECORD.md`](STATUS-RECORD.md).
+**As of 2026-12-24, version 0.61.0** (the version of record is `pyproject.toml`'s).
 
-Evidence words: **measured** = a run with a receipt in this repository. **measured-private** = a real run whose receipt
-is in a private audit tree, so you cannot check it from here; such numbers say so. **retired** = published, now known
-wrong, kept so the retraction is findable. **superseded** = true as measured, but a later row is the one to quote.
-Speeds are within-box readings on the named card: absolute times do not travel between hosts, and a wall-clock ratio
-can move with the host's CPU.
+The package loads Mixture-of-Experts (MoE) models in 4-bit, trains them with QLoRA and serves them on one GPU. Today:
+
+- **Fit.** OLMoE-1B-7B loads and trains in 4-bit on a 12 GB card, where the full bf16 model runs out of memory. With
+  expert offload, Qwen3-30B-A3B has trained on 12 GB and 24 GB cards.
+- **Training.** The fused path, `enable_fast_train`, is supported on every model family in the support table except
+  gpt-oss (on Mixtral, under offload).
+- **Serving.** `serve_paged` decodes under bucketed CUDA graphs by default. No serving result is quoted for Gemma-4.
+- **Experimental.** Dense execution is in development. Expert LoRA on gpt-oss is opt-in and unmeasured.
+- **Open.** Among others, a Gemma-4 load failure that we did not reproduce, and a memory estimate that was below some
+  measured training peaks.
+
+Each section gives its results with their conditions, also where another library is faster. The ids in backticks point
+into [`docs/claims.json`](claims.json), which holds every claim's full text and evidence.
+[`STATUS-RECORD.md`](STATUS-RECORD.md) has the dated history.
+
+Status words: **measured** means the run's record is in this repository. **measured-private** means a real run whose
+record is private, so you cannot check it from here; such numbers say so. **retired** means published, now known to be
+wrong, and kept so the retraction can be found. **superseded** means true as measured, but a later row is the one to
+quote.
+
+Speeds compare runs on one machine, on the card named. Absolute times do not carry over to another machine, and a
+wall-clock ratio can change with the machine's CPU.
 
 ---
 
 ## What you get today
 
 ### Fit and memory
+
+This section shows which models fit on which card, and at what peak memory. Most entries use expert offload, which
+keeps the experts in host RAM or on disk. The last two cover dense execution, which is still in development.
 
 **It fits, and it trains, on a 12 GB card.** Full bf16 OLMoE-1B-7B runs out of memory on a 12 GB card; in 4-bit it
 loads at 4.70 GB and trains under 8 GB, and the streaming loader never materialises the bf16 model in CPU or GPU RAM.
@@ -213,6 +230,9 @@ on e4b and ×1.23 Unsloth's energy per step. `e4b.train.h2h.unsloth.qwen3.h100.r
 
 ### Training support per family
 
+This section says which training path works on which model family. It starts with the path we recommend, then gives
+the support table. The last two entries compare the fused path's gradients with the reference's.
+
 **Reach for the fused path: `enable_fast_train(model, dgrad=True)`.** Across two 30B-class MoEs, five datasets each,
 200 steps per cell, it runs 1.52–1.81× faster per step at 0.75–0.81× peak VRAM and 0.80–0.92× energy, with loss parity
 and the frozen 4-bit stack bit-identical. `e4b.train.flagship-matrix`
@@ -271,6 +291,9 @@ reading there. Step 0 only, at one fixture, one card per family.
 
 ### Training defaults and opt-ins
 
+This section goes through the training settings. Each entry says whether a setting is on by default and what was
+measured for it. Some entries record experiments that changed no default.
+
 **`enable_fast_train`'s defaults each come from a registered A/B** on Qwen3-30B-A3B on one RTX 5090 (table below).
 Five earlier step-time changes (one host sync per MoE layer pass, the lean LoRA delta, the tile rule, fused RMSNorm,
 host reuse) each stepped the field recipe at 0.847–0.968 of the code before, held-out within 0.0021.
@@ -293,7 +316,8 @@ default rests on BXS's registered gate, not on a speed claim.
 - `E4B_CKPT_OFFLOAD=1`: 0.74 GB off the packed-row training peak for 1.023 of the step.
   `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81`
 - `E4B_MOE_KEEP_LAYERS` (with grouped-nf4-gemm's compact delta): 0.835 of the step with 32 of 48 layers' MoE activations
-  kept (medians of two draws), at +4.5 GB; use it where that headroom exists ([CHOOSING](CHOOSING.md)).
+  kept (medians of two draws), at +4.5 GB; use it where that headroom exists ([CHOOSING](CHOOSING.md)). Both sides ran the
+  checkpoint that was the default before 0.49.0; the gain against today's has not been measured.
   `e4b.train.moe-keep.qwen3.5090.2026-10-04`
 - `GNF4_TRAIN_GEMM=decoded`: 1.066 of the fused kernels' step on Qwen3 (medians of two draws), so `auto` does not take
   it. `e4b.train.decoded-route.qwen3.5090.2026-10-06`
@@ -397,6 +421,10 @@ adapter file. Its quality is not settled: lane EAD could not compare the designs
 adapters alone did nearly as well (CANNOT_TELL; [results](../bench/ead/RESULTS-ead.md)).
 
 ### Serving
+
+This section gives the serving results: decode speed, the quality checks, and the measurement behind each default.
+Most were measured on Qwen3-30B-A3B on one RTX 5090; other models and cards are named where they were measured. The
+comparisons with vLLM and bitsandbytes are here too.
 
 **`serve_paged` decodes under bucketed CUDA graphs by default:** 5.597× the eager server with 16 requests (the smaller
 of two pairs) and 9.020× with one (Qwen3-30B-A3B NF4, one RTX 5090), at no measurable quality cost (+0.00036 nats
@@ -757,7 +785,7 @@ tokens had too few flips within one layer to read, on either card.
 | PyTorch's reentrant checkpoint | `enable_fast_train` (a `Trainer` with `gradient_checkpointing=True` re-enables Hugging Face's) | `E4B_CKPT_OFFLOAD=0` | `e4b.train.ckpt-flavour.default.5090.2026-10-07.am81` |
 | chunked held-out loss | `enable_fast_train` | `E4B_CHUNKED_EVAL_LOSS=0` | `e4b.train.chunked-eval-loss.packed-4k.5090.2026-10-07` |
 | expert combine over row chunks | `enable_fast_train` | `E4B_COMBINE_CHUNK=0` | `e4b.train.combine-row-chunks.packed-4k.5090.2026-10-07` |
-| hybrid training's gate_up input gathered from the token rows, so the fp32 copy with one row per (token, expert) is never built (one layer's forward allocates 63.03 to 65.59 MiB less, with the same output bytes and adapter gradients; the gradient to the layer input moves by at most 4.72e-3, about what `rows` moves against itself; read on Qwen3-30B-A3B at bf16 on a fixture of 1,024 tokens on Blackwell, Hopper and Ada; a compute dtype other than bf16, fp16 or fp32 keeps `rows`, recorded in `hybrid_train_stats`). **Scope, Mixtral-8x7B:** a training run's loss under `tokens` departs from `rows` beyond lane HTG's registered P5 bar (0.01 on the largest gap between the two arms' losses at the same step, over eight steps). Each box is read alone, since the adapters' starting values differ between card models: the gap was 0.0430 on an L40S at 1,024 tokens (two hosts, the same losses on both), 0.3844 on an H100 NVL at 1,024 tokens and 0.0137 on an H100 NVL at 4,096. On every box each arm repeated its own losses exactly and the arms parted from step 3, so the gap is the arms' difference, not noise (`htg-mixtral-l40s-1`, `htg-mixtral-l40s-2`, `htg-mixtral-h100nvl-1`, `htg4k-mixtral-h100nvl-5`; their rows are in #2236). The per-layer readings (P1 to P4) held on all four and still hold. Lane MNULL (#2238) then read the gap against a valid rounding change, on one L40S, Mixtral-8x7B at 1,024 random token ids, 8 steps and three seeds (`mnull-step-mixtral-l40s-1`): there the 8-step losses under `tokens` part from those under `rows` by no more than three times what a different valid rounding of the same gradient does (`G_B` 0.0819, `G_N` 0.1151, the medians over the seeds of each one's largest 8-step gap from `rows`; P1 HELD), and that rounding alone parts them by more than HTG's 0.01 (P2 HELD). So in that regime the gap is no evidence of a token-gather defect, and HTG's 0.01 bar is below Mixtral's own sensitivity to a valid rounding change of that kind. MNULL's reading covers that regime only: not the 4,096-token fixture, other cards, text batches or longer training. `rows` keeps the old trajectory. The default moves on Mixtral by the owner's decision; no mechanism is claimed | `enable_hybrid_train` | `E4B_HYBRID_TRAIN_GATHER=rows` | `e4b.train.htg.token-gather.qwen3.5090.2026-12-16`, `e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` |
+| hybrid training's gate_up input gathered from the token rows, so the fp32 copy with one row per (token, expert) is never built (one layer's forward allocates 63.03 to 65.59 MiB less, with the same output bytes and adapter gradients; the gradient to the layer input moves by at most 4.72e-3, about what `rows` moves against itself; read on Qwen3-30B-A3B at bf16 on a fixture of 1,024 tokens on Blackwell, Hopper and Ada; a compute dtype other than bf16, fp16 or fp32 keeps `rows`, recorded in `hybrid_train_stats`). **Scope, Mixtral-8x7B:** a training run's loss under `tokens` departs from `rows` beyond lane HTG's registered P5 bar (0.01 on the largest gap between the two arms' losses at the same step, over eight steps). Each box is read alone, since the adapters' starting values differ between card models: the gap was 0.0430 on an L40S at 1,024 tokens (two hosts, the same losses on both), 0.3844 on an H100 NVL at 1,024 tokens and 0.0137 on an H100 NVL at 4,096. On every box each arm repeated its own losses exactly and the arms parted from step 3, so the gap is the arms' difference, not noise (`htg-mixtral-l40s-1`, `htg-mixtral-l40s-2`, `htg-mixtral-h100nvl-1`, `htg4k-mixtral-h100nvl-5`; their rows are in #2236). The per-layer readings (P1 to P4) held on all four and still hold. Lane MNULL (#2238) then read the gap against a valid rounding change, on one L40S, Mixtral-8x7B at 1,024 random token ids, 8 steps and three seeds (`mnull-step-mixtral-l40s-1`): there the 8-step losses under `tokens` part from those under `rows` by no more than three times what a different valid rounding of the same gradient does (`G_B` 0.0819, `G_N` 0.1151, the medians over the seeds of each one's largest 8-step gap from `rows`; P1 HELD), and that rounding alone parts them by more than HTG's 0.01 (P2 HELD). So in that regime the gap is no evidence of a token-gather defect, and HTG's 0.01 bar is below Mixtral's own sensitivity to a valid rounding change of that kind. MNULL's reading covers that regime only: not the 4,096-token fixture, other cards, text batches or longer training. `rows` keeps the old trajectory. The default moves on Mixtral by a project decision; no mechanism is claimed | `enable_hybrid_train` | `E4B_HYBRID_TRAIN_GATHER=rows` | `e4b.train.htg.token-gather.qwen3.5090.2026-12-16`, `e4b.train.htg.token-gather.qwen3.5090.2026-12-16.second-host`, `e4b.train.htg.token-gather.qwen3.h100nvl.2026-12-16`, `e4b.train.htg.token-gather.qwen3.l40s.2026-12-16` |
 | fused q/k/v training projection (Qwen3-MoE, NF4 attention with adapters; 0.868–0.906 of the step on two RTX 5090 hosts (medians of two draws), 13.9–14.6 % fewer launches, about 24 MB; `disable_fast_train` restores the three projections) | `enable_fast_train` | `E4B_TRAIN_FUSE_QKV=0` | `e4b.train.p129.fused-qkv.qwen3.5090.2026-10-10.am81`, `e4b.train.p129.fused-qkv.second-host.5090.2026-10-10.am81` |
 | bucketed LoRA-delta padding, compact | grouped-nf4-gemm | `NF4_QLORA_PAD_BUCKETS=0`, `NF4_QLORA_COMPACT_BUCKETS=0` | `e4b.train.pad-buckets.auto.default-decision.5090.2026-10-06`, `e4b.train.compact-buckets.packed-4k.5090.2026-10-07` |
 | bucketed CUDA-graph decode (sm_89+) | `serve_paged` | `E4B_PAGED_GRAPHS=0` | `e4b.serve.p109.decode-graphs-vs-eager-default.qwen3.5090.2026-10-03`, `e4b.serve.p110.graph-arithmetic-quality.qwen3.5090.2026-10-03` |
@@ -785,70 +813,80 @@ tokens had too few flips within one layer to read, on either card.
 
 ## What changed
 
-Superseded and retired readings are not repeated here. The register keeps each with its successor or its reason, and
-[`STATUS-RECORD.md`](STATUS-RECORD.md) keeps the dated account. The retractions most often met elsewhere:
+This page does not repeat results that were superseded or retired. The claims register, [`claims.json`](claims.json),
+keeps each one with the result that replaced it or the reason it was withdrawn.
+[`STATUS-RECORD.md`](STATUS-RECORD.md) keeps the dated account. These are the retractions you are most likely to meet
+elsewhere:
 - The 13.47× training speedup is retired (`e4b.retired.13.47x-training-speedup`): transformers v5 fused the per-expert loop upstream, so roughly half the multiple is now upstream's work.
 - "vLLM 6.31× ahead" is retired (`e4b.retired.vllm-6.31x-ahead`): template prompts on a different box.
-- "The fp8 paged KV cache costs +0.047 ppl on Qwen3" is retired (`e4b.retired.fp8-kv-cost`): +0.0058 nats, below the model's own floor.
-- The pre-registered KL gate is retired (`e4b.retired.kl-gate-threshold`): its first measurement rejected NF4 experts, which this package ships.
-- Granite's "302 tok/s, ×1.59 with int4 experts" is retracted: those experts cost +0.063 ppl, over the 0.05-ppl gate.
+- "The fp8 paged KV cache costs +0.047 ppl on Qwen3" is retired (`e4b.retired.fp8-kv-cost`). That figure is +0.0058 nats, which is below the model's own floor.
+- The pre-registered KL gate is retired (`e4b.retired.kl-gate-threshold`). Its first measurement rejected NF4 experts, which this package ships.
+- Granite's "302 tok/s, ×1.59 with int4 experts" is retracted. Those experts cost +0.063 ppl, over the 0.05-ppl gate.
 
 ---
 
 ## What is open
 
-- **#344:** Gemma-4 failed to load on 2 of 6 rented hosts; lane P55 did not reproduce it on the current loader, and
-  `E4B_LOAD_SYNC_DEBUG=1` now binds a fault to a load stage. `e4b.open.gemma4-load-fault`
-- **gpt-oss expert LoRA is opt-in and unmeasured**: `ExpertsLoRA`'s unfused reference loop (`E4B_GPTOSS_EXPERT_LORA=1`,
-  CPU-graded against a transformers-matching oracle); grouped-nf4-gemm's `ExpertsMxfp4LoRA` route is experimental.
-- **`enable_batched_train`'s envelope** (which shapes reach its kernel) is unmeasured; `batched_fallback_stats(model)`
-  counts the fallback.
-- **#728:** the int4 attention projections' int8 activation step is unpriced, and so is the int8 step at B = 16.
-- **The B=16 expert GEMV** runs at about 77 % of #564's byte roofline at real routing, about 1.4 ms/step of headroom,
-  but no lever is licensed. `e4b.serve.p57.qwen3.b16.distinct-experts.5090.2026-09-22`,
+- **#344:** Gemma-4 failed to load on 2 of 6 rented hosts. A later test, P55, did not reproduce it on the current
+  loader. `E4B_LOAD_SYNC_DEBUG=1` now ties a fault to a load stage. `e4b.open.gemma4-load-fault`
+- **gpt-oss expert LoRA is opt-in and unmeasured.** It is `ExpertsLoRA`'s unfused reference loop
+  (`E4B_GPTOSS_EXPERT_LORA=1`), checked on CPU against a reference that matches transformers. The `ExpertsMxfp4LoRA`
+  route in grouped-nf4-gemm is experimental.
+- **`enable_batched_train`'s reach is unmeasured:** we have not measured which shapes reach its kernel.
+  `batched_fallback_stats(model)` counts the fallback.
+- **#728:** the cost of the int8 activation step in the int4 attention projections has not been measured. Neither has
+  the int8 step at B = 16.
+- **The B=16 expert GEMV** runs at about 77 % of #564's byte roofline at real routing. That leaves about 1.4 ms/step of
+  headroom, but no change that would use it has been approved. `e4b.serve.p57.qwen3.b16.distinct-experts.5090.2026-09-22`,
   `e4b.serve.p61.qwen3.b16.expert-gemv-cost-split.5090.2026-09-23`
-- **The residency cold-cost model** under-predicts the pipelined engine's gather by 1.57–2.02× on a PCIe gen 4 link;
-  the follow-up is filed against grouped-nf4-gemm's `kernel/cold_deadline.py`.
+- **The residency cold-cost model** under-predicts the pipelined engine's gather by 1.57–2.02× on a PCIe gen 4 link.
+  The follow-up is filed against grouped-nf4-gemm's `kernel/cold_deadline.py`.
   `e4b.serve.p66.qwen3.pipelined-gather-over-cold-deadline.5090.2026-09-24`
-- **P37's divergent pack:** four builds on at least three boxes produce the licensed pack byte for byte; why P37's host
-  built a different one is unexplained, and no open issue carries it.
-- **Open register rows:** reproducing the TR2 training receipt from published artifacts (`e4b.open.tr2-repro-gap`);
-  int8-offload's best training eval, confounded by an evaluator offset (`e4b.open.int8-offload-confounded`).
-- **Open campaigns:** training #835, serving #846, single-stream decode #1313. P127 read: its launch-bound glue changes (Phase 1,
+- **P37's different pack:** four builds on at least three machines produce the licensed pack byte for byte. Why P37's
+  machine built a different one is unexplained, and no open issue tracks it.
+- **Open rows in the claims register:** reproducing the TR2 training result from published artifacts
+  (`e4b.open.tr2-repro-gap`), and int8-offload's best training eval, which is confounded by an evaluator offset
+  (`e4b.open.int8-offload-confounded`).
+- **Open campaigns:** training #835, serving #846, single-stream decode #1313. P127's result: its launch-bound glue changes (Phase 1,
   #1448; Phase 2, #1472/#1477/#1482 with grouped-nf4-gemm #526–#530, first released in 0.45.0) decode one request
   1.1321× as fast and 16 requests 1.0156× on Qwen3-30B-A3B on an RTX 5090, bitwise identical on one schedule
   (`e4b.serve.p127.launch-bound-glue.qwen3.5090.2026-10-09`, [results](../bench/p127/RESULTS-p127.md)). #1472's kernel
   options take effect with grouped-nf4-gemm 0.45.0 or later.
-- **Held-out loss parity against Unsloth and axolotl is unread.** HP1 closed at its calibration: at 48 layers the
+- **Held-out loss parity against Unsloth and axolotl is unread.** HP1 ended at its calibration step: at 48 layers the
   shared evaluator's per-row zero-adapter gap set a tolerance of 0.044, against a 0.01 ceiling
-  ([results](../bench/hp1/RESULTS-HP1.md)). HP2 stopped at G1, because its instrument could not read the expected
+  ([results](../bench/hp1/RESULTS-HP1.md)). HP2 stopped at G1, because its instrument could not measure the expected
   margin ([results](../bench/hp2/RESULTS-HP2.md)). Neither makes a parity, ahead or behind claim. The held-out losses in
   "Training against other frameworks" above are each framework's own in-loop reading, not a shared evaluator's. HPN
-  ([design](../bench/hpn/HPN-DESIGN.md), $0 on an RTX A2000) reads where the evaluator-vs-in-loop gap comes from.
-- **`estimate_qlora_footprint` against e4b's own training peak.** As registered it under-prices 8 × 128 tokens per
-  micro-batch and fp32 adapters on all three cards read, and 32 × 128 on an H100 NVL (lane TPEAK). #2225 has since changed the
-  estimate to price the items those reads name, leaving the allocator's rounding to the caller; no box has run at the changed
-  estimate. `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
+  ([design](../bench/hpn/HPN-DESIGN.md), on an RTX A2000) measures where the evaluator-vs-in-loop gap comes from.
+- **`estimate_qlora_footprint` against e4b's own training peak.** As recorded in the claims register, the estimate is
+  below the peak at 8 × 128 tokens per micro-batch and with fp32 adapters. That holds on all three cards tested (the
+  TPEAK test). On an H100 NVL it is also below the peak at 32 × 128. #2225 has since changed the estimate to cover the
+  items those measurements name. It leaves the allocator's rounding to the caller. No machine has run at the changed
+  estimate.
+  `e4b.train.tpeak.estimate-vs-peak.qwen3.5090.2026-12-16`,
   `e4b.train.tpeak.estimate-vs-peak.qwen3.l40s.2026-12-16`, `e4b.train.tpeak.estimate-vs-peak.qwen3.h100nvl.2026-12-16`
-- **`estimate_qlora_footprint` against a layer-major step.** The default price describes the stock loop. On Qwen3-30B-A3B with offloaded
-  experts it is below the peak in five of eight `layer_major_step` cells, by up to 3.90 GB (lane OFP, one RTX 5090;
-  `e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24`, [results](../bench/ofp/RESULTS-ofp.md)). With `layer_major_microbatches` and
-  `moe_group` it is above all eight, by 0.37 to 2.76 GB, but its bounds were revised after that read and no box has run at that price.
-  Mixed lengths, other models and resident experts have no reading. Give each length a run will have, since a shorter micro-batch can need
-  more than a longer one, and `card_bytes`, since the card's size decides whether the losses run in chunks. The price now also covers the
-  optimizer's own step, which torch's `adamw` can make the peak on short rows.
-- **Older documents' debts:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped S10),
-  `LAYOUT_FACTS.md` (training determinism UNKNOWN), and `support_matrix.md`'s footer hash, which no longer matches its
-  bytes and is recorded, not fixed, because the file is anchored.
+- **`estimate_qlora_footprint` against a layer-major step.** The default estimate describes the stock loop. On
+  Qwen3-30B-A3B with offloaded experts it is below the peak in five of eight `layer_major_step` configurations, by up to
+  3.90 GB (the OFP test, one RTX 5090; `e4b.train.ofp.estimate-vs-peak.qwen3.5090.2026-12-24`,
+  [results](../bench/ofp/RESULTS-ofp.md)). With `layer_major_microbatches` and `moe_group` it is above all eight, by
+  0.37 to 2.76 GB. Its bounds were revised after that measurement, and no machine has run at the revised estimate.
+  Mixed lengths, other models and resident experts have not been measured. Give it each length a run will have, since a
+  shorter micro-batch can need more than a longer one. Give it `card_bytes` too, since the card's size decides whether
+  the losses run in chunks. The estimate now also covers the optimizer's own step, which torch's `adamw` can make the
+  peak on short rows.
+- **Open items in older documents:** `POST_AUDIT_WORK_QUEUE.md` (Q1–Q4), `TRAIN_PLACEMENT_CERTIFICATE.md` (a scoped
+  S10), `LAYOUT_FACTS.md` (training determinism UNKNOWN), and the footer hash of `support_matrix.md`. That hash no
+  longer matches the file's bytes. It is recorded and not fixed, because the file is anchored.
 
 ---
 
 ## Where the detail is
 
-- [`STATUS-RECORD.md`](STATUS-RECORD.md): the dated narrative to 0.50.0, every superseded reading with its reason.
-  Frozen; it is not appended to.
+- [`STATUS-RECORD.md`](STATUS-RECORD.md): the dated history up to 0.50.0, with every superseded result and its reason.
+  It is frozen: nothing is added to it.
 - [`claims.json`](claims.json) ([schema](claims-schema.md)): every claim's full text, conditions, status and evidence.
-- [`CHANGELOG.md`](../CHANGELOG.md): what each release changed and the reads behind it.
-- `bench/<lane>/RESULTS-*.md`: each lane's receipt and verdict, linked from the positions above.
+- [`CHANGELOG.md`](../CHANGELOG.md): what each release changed and the measurements behind it.
+- `bench/<lane>/RESULTS-*.md`: the recorded result and verdict of each named test or benchmark (a "lane" on this page),
+  linked from the sections above.
 - [`capabilities.json`](capabilities.json), [`SOLUTIONS.md`](SOLUTIONS.md), [`SERVING.md`](SERVING.md),
   [`SERVING-PARITY.md`](SERVING-PARITY.md) and [`METHODOLOGY.md`](METHODOLOGY.md): entry points, serving and method.

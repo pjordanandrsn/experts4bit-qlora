@@ -1,0 +1,415 @@
+{
+ "gradients": {
+  "the gradients at 2,048 places": {
+   "verdict": "READ",
+   "why": [],
+   "groups": 4,
+   "arms": {
+    "C": "SAME BYTES",
+    "P": "SAME BYTES",
+    "Q": "SAME BYTES"
+   },
+   "layers kept": {
+    "P": [
+     [
+      10,
+      4
+     ],
+     [
+      9,
+      4
+     ],
+     [
+      10,
+      4
+     ],
+     [
+      11,
+      4
+     ]
+    ],
+    "C": [
+     [
+      19,
+      13
+     ],
+     [
+      18,
+      13
+     ],
+     [
+      19,
+      14
+     ],
+     [
+      21,
+      14
+     ]
+    ]
+   }
+  },
+  "the gradients at 4,096 places": {
+   "verdict": "READ",
+   "why": [],
+   "groups": 4,
+   "arms": {
+    "C": "SAME BYTES",
+    "P": "SAME BYTES",
+    "Q": "SAME BYTES"
+   },
+   "layers kept": {
+    "P": [
+     [
+      9,
+      6
+     ],
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      5
+     ],
+     [
+      8,
+      5
+     ]
+    ],
+    "C": [
+     [
+      14,
+      12
+     ],
+     [
+      13,
+      10
+     ],
+     [
+      13,
+      10
+     ],
+     [
+      13,
+      10
+     ]
+    ]
+   }
+  }
+ },
+ "times": {
+  "2,048 places": {
+   "groups": 24,
+   "cycles": 48,
+   "not counted": [],
+   "ended": "all are done",
+   "ms": {
+    "A": 640.9,
+    "C": 576.5,
+    "P": 612.2,
+    "Q": 640.9
+   },
+   "losses beside A's": {
+    "A": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.0
+    },
+    "C": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.0
+    },
+    "P": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.0
+    },
+    "Q": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.00433
+    }
+   },
+   "tokens a second": {
+    "A": 2034,
+    "C": 2262,
+    "P": 2130,
+    "Q": 2034
+   },
+   "peak_gb": {
+    "A": 25.45,
+    "C": 27.23,
+    "P": 25.74,
+    "Q": 25.45
+   },
+   "positions": 1908,
+   "tokens": 1304,
+   "padding": 0.319,
+   "time follows": {
+    "A": {
+     "the share of padding": -0.93,
+     "the tokens": 0.96
+    },
+    "C": {
+     "the share of padding": -0.89,
+     "the tokens": 0.94
+    },
+    "P": {
+     "the share of padding": -0.92,
+     "the tokens": 0.96
+    },
+    "Q": {
+     "the share of padding": -0.93,
+     "the tokens": 0.96
+    }
+   },
+   "longest_ms": {
+    "A": 735.7,
+    "C": 710.2,
+    "P": 709.4,
+    "Q": 737.0
+   },
+   "allocation retries": {
+    "A": 0,
+    "C": 0,
+    "P": 0,
+    "Q": 0
+   },
+   "adapters' way": {
+    "A": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    },
+    "C": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 15148
+    },
+    "P": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 17032
+    },
+    "Q": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    }
+   },
+   "decoded once": {
+    "A": 0.019,
+    "C": 0.019,
+    "P": 0.019,
+    "Q": 0.019
+   },
+   "changes": {
+    "layers kept under 28 GB": {
+     "saves_ms": [
+      64.4,
+      59.0,
+      69.9
+     ],
+     "share": 0.1,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "layers kept under 26 GB": {
+     "saves_ms": [
+      28.8,
+      26.6,
+      31.0
+     ],
+     "share": 0.045,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "A once more": {
+     "saves_ms": [
+      0.1,
+      -0.2,
+      0.3
+     ],
+     "share": 0.0,
+     "verdict": "NOTHING SHOWN",
+     "why": []
+    }
+   },
+   "verdict": "READ",
+   "why": [],
+   "usual": 640.9,
+   "follows kept layers_ms": {
+    "ms": 0.3,
+    "cycles": 36
+   },
+   "layers kept": {
+    "P": 7.3,
+    "C": 17.1
+   },
+   "reserved_gb": 30.62,
+   "card_mhz": 2820.0
+  },
+  "4,096 places": {
+   "groups": 24,
+   "cycles": 48,
+   "not counted": [],
+   "ended": "all are done",
+   "ms": {
+    "A": 795.6,
+    "C": 739.2,
+    "P": 764.3,
+    "Q": 795.8
+   },
+   "losses beside A's": {
+    "A": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.0
+    },
+    "C": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.00667
+    },
+    "P": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.00667
+    },
+    "Q": {
+     "furthest": 0.0,
+     "mean": 0.0,
+     "gradient": 0.00667
+    }
+   },
+   "tokens a second": {
+    "A": 2462,
+    "C": 2649,
+    "P": 2562,
+    "Q": 2461
+   },
+   "peak_gb": {
+    "A": 23.77,
+    "C": 27.08,
+    "P": 25.46,
+    "Q": 23.77
+   },
+   "positions": 3843,
+   "tokens": 1958,
+   "padding": 0.49,
+   "time follows": {
+    "A": {
+     "the share of padding": -0.87,
+     "the tokens": 0.94
+    },
+    "C": {
+     "the share of padding": -0.83,
+     "the tokens": 0.93
+    },
+    "P": {
+     "the share of padding": -0.85,
+     "the tokens": 0.94
+    },
+    "Q": {
+     "the share of padding": -0.87,
+     "the tokens": 0.94
+    }
+   },
+   "longest_ms": {
+    "A": 906.7,
+    "C": 845.1,
+    "P": 886.4,
+    "Q": 907.3
+   },
+   "allocation retries": {
+    "A": 0,
+    "C": 0,
+    "P": 0,
+    "Q": 0
+   },
+   "adapters' way": {
+    "A": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    },
+    "C": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 16096
+    },
+    "P": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 17108
+    },
+    "Q": {
+     "loop": 0,
+     "padded": 0,
+     "grouped_mm": 0,
+     "padded_bucketed": 18432
+    }
+   },
+   "decoded once": {
+    "A": 0.711,
+    "C": 0.711,
+    "P": 0.711,
+    "Q": 0.711
+   },
+   "changes": {
+    "layers kept under 28 GB": {
+     "saves_ms": [
+      56.3,
+      51.4,
+      61.3
+     ],
+     "share": 0.071,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "layers kept under 26 GB": {
+     "saves_ms": [
+      31.3,
+      27.7,
+      34.9
+     ],
+     "share": 0.039,
+     "verdict": "PAYS",
+     "why": []
+    },
+    "A once more": {
+     "saves_ms": [
+      -0.3,
+      -0.5,
+      -0.0
+     ],
+     "share": -0.0,
+     "verdict": "NOTHING SHOWN",
+     "why": []
+    }
+   },
+   "verdict": "READ",
+   "why": [],
+   "usual": 795.6,
+   "follows kept layers_ms": {
+    "ms": -0.1,
+    "cycles": 36
+   },
+   "layers kept": {
+    "P": 6.9,
+    "C": 12.2
+   },
+   "reserved_gb": 28.79,
+   "card_mhz": 2730.0
+  }
+ },
+ "verdict": "the gradients at 2,048 places: layers kept under 28 GB SAME BYTES, layers kept under 26 GB SAME BYTES, A once more SAME BYTES; the gradients at 4,096 places: layers kept under 28 GB SAME BYTES, layers kept under 26 GB SAME BYTES, A once more SAME BYTES; 2,048 places: layers kept under 28 GB PAYS (64.4 ms, 10%), layers kept under 26 GB PAYS (28.8 ms, 4%), A once more NOTHING SHOWN (0.1 ms, 0%); 4,096 places: layers kept under 28 GB PAYS (56.3 ms, 7%), layers kept under 26 GB PAYS (31.3 ms, 4%), A once more NOTHING SHOWN (-0.3 ms, -0%)"
+}

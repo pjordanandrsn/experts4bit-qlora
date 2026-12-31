@@ -1,0 +1,200 @@
+{
+ "pairs": {
+  "one against today": {
+   "seeds": 5,
+   "higher by": [
+    0.00482,
+    0.00249,
+    0.00716
+   ],
+   "saves_s": [
+    144.9,
+    144.1,
+    145.6
+   ],
+   "share": [
+    0.586,
+    0.583,
+    0.589
+   ],
+   "time": "PAYS"
+  },
+  "one against two": {
+   "seeds": 5,
+   "higher by": [
+    0.00818,
+    0.00706,
+    0.00931
+   ],
+   "saves_s": [
+    6.1,
+    5.4,
+    6.9
+   ],
+   "share": [
+    0.056,
+    0.05,
+    0.064
+   ],
+   "time": "PAYS"
+  },
+  "two against today": {
+   "seeds": 5,
+   "higher by": [
+    -0.00333,
+    -0.00617,
+    -0.00049
+   ],
+   "saves_s": [
+    138.7,
+    137.2,
+    140.2
+   ],
+   "share": [
+    0.561,
+    0.555,
+    0.567
+   ],
+   "time": "PAYS"
+  }
+ },
+ "why": [],
+ "sides": {
+  "today": {
+   "held-out loss": [
+    [
+     2.98519,
+     1.05495,
+     1.04173,
+     1.04173
+    ],
+    [
+     2.98519,
+     1.05196,
+     1.03742,
+     1.03742
+    ],
+    [
+     2.98519,
+     1.04885,
+     1.03746,
+     1.03746
+    ],
+    [
+     2.98519,
+     1.05136,
+     1.04342,
+     1.04342
+    ],
+    [
+     2.98519,
+     1.05353,
+     1.04268,
+     1.04268
+    ]
+   ],
+   "seconds for 4,000 rows": [
+    246.0,
+    247.4,
+    247.5,
+    247.6,
+    247.5
+   ],
+   "adapter calls one by one": 0.048177083333333336,
+   "allocation retries": 0,
+   "peak_gb": 23.92,
+   "reserved_gb": 25.85,
+   "rows": 3998,
+   "tokens a micro-batch": 1965,
+   "padding": 0.486
+  },
+  "two": {
+   "held-out loss": [
+    [
+     2.98519,
+     1.05502,
+     1.03679
+    ],
+    [
+     2.98519,
+     1.05386,
+     1.03615
+    ],
+    [
+     2.98519,
+     1.04744,
+     1.03563
+    ],
+    [
+     2.98519,
+     1.05573,
+     1.03649
+    ],
+    [
+     2.98519,
+     1.05611,
+     1.0403
+    ]
+   ],
+   "seconds for 4,000 rows": [
+    109.4,
+    108.1,
+    108.1,
+    108.4,
+    108.2
+   ],
+   "adapter calls one by one": 0.00612953514739229,
+   "allocation retries": 0,
+   "peak_gb": 24.77,
+   "reserved_gb": 29.43,
+   "rows": 3996,
+   "tokens a micro-batch": 3077,
+   "padding": 0.225
+  },
+  "one": {
+   "held-out loss": [
+    [
+     2.98519,
+     1.08503,
+     1.04576
+    ],
+    [
+     2.98519,
+     1.08491,
+     1.04519
+    ],
+    [
+     2.98519,
+     1.06252,
+     1.04289
+    ],
+    [
+     2.98519,
+     1.08537,
+     1.04591
+    ],
+    [
+     2.98519,
+     1.08745,
+     1.04803
+    ]
+   ],
+   "seconds for 4,000 rows": [
+    102.2,
+    102.3,
+    102.4,
+    102.4,
+    102.4
+   ],
+   "adapter calls one by one": 0.0625,
+   "allocation retries": 0,
+   "peak_gb": 24.2,
+   "reserved_gb": 31.31,
+   "rows": 4000,
+   "tokens a micro-batch": 6174,
+   "padding": 0.226
+  }
+ },
+ "verdict": "held-out loss AS GOOD (+0.48%, +0.25% to +0.72%, higher but within the bar); time of one against today PAYS (144.9 s, 59%); time of one against two PAYS (6.1 s, 6%); time of two against today PAYS (138.7 s, 56%)",
+ "says": "AS GOOD"
+}
