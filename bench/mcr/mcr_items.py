@@ -1,5 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
-"""Freeze MCR's items (``--freeze``, once, before registration) or rebuild them on the box from the frozen ids.
+"""Freeze MCR's items (``--freeze``: before the registration, and once more for Amendment 1) or rebuild them on the box from
+the frozen ids.
 
 ``mcr_ids.json`` holds ids and digests only. The box downloads the pinned dataset files, rebuilds each item by id and refuses
 if a digest differs. An item whose own reference answer its scorer does not accept is left out at the freeze, by name."""
@@ -24,7 +25,8 @@ SOURCES = {
                   "openai_humaneval/test-00000-of-00001.parquet"),
     "mbpp": ("google-research-datasets/mbpp", "4bb6404fdc6cacfda99d4ac4205087b89d32030c", "full/test-00000-of-00001.parquet"),
 }
-TAKE, SEED = {"gsm8k": 800}, 20270101       # of GSM8K's 1,319 a fixed draw; the other three whole
+TAKE, SEED = {"gsm8k": 800}, 20270101       # of GSM8K's 1,319 a fixed draw
+HALVED = {"math500": "level"}               # Amendment 1: of MATH-500 half of each level of difficulty; the other two whole
 
 
 def sha(path):
@@ -52,7 +54,24 @@ def every(folder, task):
     return made
 
 
+def halved(made, field):
+    """Half of the items of each value of ``field``, by one generator that takes the values in rising order. Where a
+    value's count is odd, the lowest such value gives one more than half, until half of all items are drawn."""
+    groups = {}
+    for i, item in enumerate(made):
+        groups.setdefault(item[field], []).append(i)
+    rng, spare, took = random.Random(SEED), len(made) // 2 - sum(len(g) // 2 for g in groups.values()), []
+    for value in sorted(groups, key=lambda v: (v is None, v)):
+        n = len(groups[value]) // 2
+        if len(groups[value]) % 2 and spare:
+            n, spare = n + 1, spare - 1
+        took += rng.sample(groups[value], n)
+    return [made[i] for i in sorted(took)]
+
+
 def drawn(task, made):
+    if task in HALVED:
+        return halved(made, HALVED[task])
     n = TAKE.get(task)
     if n is None or n >= len(made):
         return made

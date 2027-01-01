@@ -109,7 +109,8 @@ def test_items_are_frozen_by_id_and_a_changed_file_is_refused(tmp_path, monkeypa
         (tmp_path / t).mkdir()
     pq.write_table(pa.Table.from_pylist([{"question": f"What is {i} + 1?", "answer": f"{i} + 1\n#### {i + 1}"} for i in range(12)]),
                    I.place(tmp_path, "gsm8k"))
-    I.place(tmp_path, "math500").write_text("\n".join(json.dumps({"problem": f"p{i}", "answer": r"\frac{%d}{7}" % i}) for i in range(1, 6)))
+    I.place(tmp_path, "math500").write_text("\n".join(json.dumps({"problem": f"p{i}", "answer": r"\frac{%d}{7}" % i, "level": 1 + i % 2})
+                                                      for i in range(1, 6)))
     pq.write_table(pa.Table.from_pylist([dict(HE, canonical_solution="    return a + b\n" if i else "    return a - b\n") for i in range(3)]),
                    I.place(tmp_path, "humaneval"))
     pq.write_table(pa.Table.from_pylist([dict(MB, task_id=11 + i) for i in range(4)]), I.place(tmp_path, "mbpp"))
@@ -118,11 +119,21 @@ def test_items_are_frozen_by_id_and_a_changed_file_is_refused(tmp_path, monkeypa
     doc = I.freeze(tmp_path)
     assert doc["items"]["humaneval"]["left_out"] == ["humaneval-0"] and doc["items"]["gsm8k"]["rows"] == 12
     made = I.rebuild(tmp_path, I.IDS)
-    assert [len(made[t]) for t in D.TASKS] == [8, 5, 2, 4] and made["gsm8k"] == I.drawn("gsm8k", I.every(tmp_path, "gsm8k"))
+    assert [len(made[t]) for t in D.TASKS] == [8, 2, 2, 4] and made["gsm8k"] == I.drawn("gsm8k", I.every(tmp_path, "gsm8k"))
+    assert sorted(it["level"] for it in made["math500"]) == [1, 2]                          # of five items two, one of each level
     assert I.freeze(tmp_path) == doc                                                        # the draw is the same every time
     I.place(tmp_path, "math500").write_text(I.place(tmp_path, "math500").read_text().replace("p1", "p9"))
     with pytest.raises(R.base.Void, match="math500: the file differs"):
         I.rebuild(tmp_path, I.IDS)
+
+
+def test_half_of_each_level_is_drawn_and_one_odd_level_gives_the_larger_half():
+    from bench.mcr import mcr_items as I
+
+    made = [{"id": i, "level": level} for i, level in enumerate([3] * 5 + [1] * 3 + [2] * 4 + [4] * 2)]     # 14 items: 7 are drawn
+    took = I.halved(made, "level")
+    assert [sum(it["level"] == level for it in took) for level in (1, 2, 3, 4)] == [2, 2, 2, 1]
+    assert took == I.halved(made, "level") and [it["id"] for it in took] == sorted(it["id"] for it in took)
 
 
 # ---- the verdict ----------------------------------------------------------------------------------------------------
@@ -278,13 +289,19 @@ def test_the_frozen_ids_are_whole():
 
     doc = json.loads(R.IDS.read_text())
     ids = {t: doc["items"][t]["ids"] for t in D.TASKS}
-    assert {t: len(v) for t, v in ids.items()} == {"gsm8k": 800, "math500": 500, "humaneval": 164, "mbpp": 498}
+    assert {t: len(v) for t, v in ids.items()} == {"gsm8k": 800, "math500": 250, "humaneval": 164, "mbpp": 498}
     assert all(len(set(v)) == len(v) and all(i.startswith(t + "-") for i in v) for t, v in ids.items())
     assert {t: doc["items"][t]["left_out"] for t in D.TASKS} == {"gsm8k": [], "math500": [], "humaneval": [], "mbpp": ["mbpp-180", "mbpp-493"]}
     assert {t: [s["repository"], s["revision"], s["file"]] for t, s in doc["sources"].items()} == {t: list(v) for t, v in I.SOURCES.items()}
     assert all(len(doc[k][t]["sha256"]) == 64 for k in ("items", "sources") for t in D.TASKS) and doc["seed"] == I.SEED
     assert R.frozen_ids()["mbpp"] == ids["mbpp"] and len(R.frozen_ids()["sql"]) == len(R.frozen_ids()["api"]) == R.CONTROL_N
-    assert sum(len(ids[t]) for t in R.FAMILIES["math"]) == 1300 and sum(len(ids[t]) for t in R.FAMILIES["code"]) == 662
+    assert sum(len(ids[t]) for t in R.FAMILIES["math"]) == 1050 and sum(len(ids[t]) for t in R.FAMILIES["code"]) == 662
+    # Amendment 1 halved MATH-500 and left the other three as they were registered.
+    assert doc["items"]["math500"]["rows"] == 500 and all(0 <= int(i.split("-")[1]) < 500 for i in ids["math500"])
+    assert {t: doc["items"][t]["sha256"] for t in ("gsm8k", "humaneval", "mbpp")} == {
+        "gsm8k": "d98c72a1676d406ec5f044486475599fab65a5e7a918594b592a6dff3cb7c6cb",
+        "humaneval": "65679e4b6cc36f0dd4e1adda1349cbe212b84965f2d083f542dc714e56f19743",
+        "mbpp": "1b63e4df04501e613355fc7c5ff3c559bee6b82c1c6761410db7e2e8e3938a4b"}
 
 
 def test_importing_the_run_changes_nothing_for_sapi():
@@ -298,4 +315,4 @@ def test_the_pins_are_whole_and_the_numbers_are_the_plans():
     assert all(R.PINS.values()) and R.ARMS == ("orig256", "razor128") and R.EXPERTS == {"orig256": 256, "razor128": 128}
     assert (R.MARGIN, R.SHOWN, R.MIN_BASE, R.MAX_FLIPS, R.MAX_CAPPED, R.CONTROL_N, R.CONTROL_SLACK, R.REPEAT) == (0.04, 0.02, 0.5, 0.08, 0.1, 400, 12, 64)
     assert R.ALL == ("sql", "api", "gsm8k", "math500", "humaneval", "mbpp") and R.need_s([]) == R.FIRST_S and R.need_s([1000]) == 1650
-    assert D.CAPS == {"gsm8k": 512, "math500": 1024, "humaneval": 768, "mbpp": 512, "sql": 320, "api": 320}
+    assert D.CAPS == {"gsm8k": 512, "math500": 2048, "humaneval": 768, "mbpp": 512, "sql": 320, "api": 320}
