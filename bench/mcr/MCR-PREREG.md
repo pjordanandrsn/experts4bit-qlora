@@ -1,6 +1,7 @@
 # MCR: does the 128-expert cut of Qwen3.6-35B-A3B lose on math and code?
 
-This document is a draft until it is pushed on `registration/mcr`, before any measurement. The harness is on the same
+Work item and authorization line: issue #2404. This document is a draft until it is pushed on `registration/mcr`, before any
+measurement. The harness is on the same
 branch, and the box runs that branch's head. The items are frozen in `mcr_ids.json`.
 
 NMOE read RAZOR's frozen 128-expert cut within 4 points of the original on SQL and on API calls, untrained
