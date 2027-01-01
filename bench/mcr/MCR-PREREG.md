@@ -1,8 +1,7 @@
 # MCR: does the 128-expert cut of Qwen3.6-35B-A3B lose on math and code?
 
 This document is a draft until it is pushed on `registration/mcr`, before any measurement. The harness is on the same
-branch, and the box runs that branch's head. The items are not frozen yet: `mcr_ids.json` comes with the registration,
-and no number below that depends on it is final before then.
+branch, and the box runs that branch's head. The items are frozen in `mcr_ids.json`.
 
 NMOE read RAZOR's frozen 128-expert cut within 4 points of the original on SQL and on API calls, untrained
 ([result](../nmoe/RESULTS-nmoe.md)), and HSR trained it on SQL to within its margin
@@ -40,15 +39,18 @@ trains nothing and times nothing.
 | `gsm8k` | `openai/gsm8k`, `main` test split | 800 of 1,319, one fixed draw | 512 | the number on the last `Answer:` line equals the reference |
 | `math500` | `HuggingFaceH4/MATH-500`, test | 500 | 1,024 | the last `Answer:` line, or failing that the last boxed expression, is the reference in one spelling |
 | `humaneval` | `openai/openai_humaneval`, test | 164 | 768 | the first code block passes the task's own `check` |
-| `mbpp` | `google-research-datasets/mbpp`, `full` test split | 500 | 512 | the first code block passes the task's own asserts |
+| `mbpp` | `google-research-datasets/mbpp`, `full` test split | 498 of 500 | 512 | the first code block passes the task's own asserts |
 | `sql`, `api` | SAPI's frozen test items (`bench/sapi/sapi_ids.json`) | the first 400 of each | 320 | as in SAPI |
 
 - **Frozen by id.** `mcr_items.py --freeze` writes the ids, the digests of the four files and of the items. The box
   rebuilds the items from the pinned files and refuses a difference. An item whose own reference answer its scorer does
-  not accept is left out at the freeze and named in the ids file, so the counts above can fall by a few.
+  not accept is left out at the freeze and named in the ids file. Two are: `mbpp-180` and `mbpp-493`, whose reference
+  code does not pass its own asserts, which compare floating-point results for equality.
 - **The prompts** are in `mcr_data.py`. They ask for a few short steps and a last line `Answer: ...`, or for one code
   block and nothing else. An answer stops early once that line or that block is complete, so the limits are set
-  generously: they cost time only where a model does not come to an end.
+  generously: they cost time only where a model does not come to an end. In the model's own tokens, the data sets'
+  reference answers written in the asked form are longer than the limit in 1 of the 1,962 items (one MATH-500 solution),
+  and longer than half of it in 76. The longest prompt is 895 tokens.
 - **Math is compared by spelling, not by algebra.** Boxes, `\left`, degree signs, units, `\dfrac` and `a/b`, a leading
   `x =` and thousands separators are written one way, and numbers and simple fractions are compared by value. Two
   answers that are equal but written differently beyond that count as different. That lowers both arms alike.
@@ -80,8 +82,8 @@ stops.
 
 ## Verdict
 
-`mcr_reduce.py` decides, in this order. The two families are math (`gsm8k` and `math500`, about 1,300 items) and code
-(`humaneval` and `mbpp`, about 660). A family's loss is the share of its items the original answers correctly and the
+`mcr_reduce.py` decides, in this order. The two families are math (`gsm8k` and `math500`, 1,300 items) and code
+(`humaneval` and `mbpp`, 662). A family's loss is the share of its items the original answers correctly and the
 cut does not, less the reverse, paired item by item, with one-sided 95% bounds from its paired standard error.
 
 | verdict | when | what it licenses |

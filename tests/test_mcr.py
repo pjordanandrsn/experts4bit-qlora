@@ -273,6 +273,20 @@ def test_broken_evidence_is_void(evidence, what, monkeypatch):
     assert R.reduce_dir(out)["verdict"] == "VOID"
 
 
+def test_the_frozen_ids_are_whole():
+    from bench.mcr import mcr_items as I
+
+    doc = json.loads(R.IDS.read_text())
+    ids = {t: doc["items"][t]["ids"] for t in D.TASKS}
+    assert {t: len(v) for t, v in ids.items()} == {"gsm8k": 800, "math500": 500, "humaneval": 164, "mbpp": 498}
+    assert all(len(set(v)) == len(v) and all(i.startswith(t + "-") for i in v) for t, v in ids.items())
+    assert {t: doc["items"][t]["left_out"] for t in D.TASKS} == {"gsm8k": [], "math500": [], "humaneval": [], "mbpp": ["mbpp-180", "mbpp-493"]}
+    assert {t: [s["repository"], s["revision"], s["file"]] for t, s in doc["sources"].items()} == {t: list(v) for t, v in I.SOURCES.items()}
+    assert all(len(doc[k][t]["sha256"]) == 64 for k in ("items", "sources") for t in D.TASKS) and doc["seed"] == I.SEED
+    assert R.frozen_ids()["mbpp"] == ids["mbpp"] and len(R.frozen_ids()["sql"]) == len(R.frozen_ids()["api"]) == R.CONTROL_N
+    assert sum(len(ids[t]) for t in R.FAMILIES["math"]) == 1300 and sum(len(ids[t]) for t in R.FAMILIES["code"]) == 662
+
+
 def test_importing_the_run_changes_nothing_for_sapi():
     from bench.mcr import mcr_run
     from bench.sapi import sapi_run
