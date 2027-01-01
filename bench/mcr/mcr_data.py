@@ -19,12 +19,17 @@ from types import SimpleNamespace
 
 from bench.sapi import sapi_data as S
 
-TASKS = ("gsm8k", "math500", "humaneval", "mbpp")
-FAMILY = {"gsm8k": "math", "math500": "math", "humaneval": "code", "mbpp": "code"}
+# A reading's new tests: the plan's four, and Amendment 2's two, which are code items that the first reading did not have.
+# ``TASKS`` is the reading this process speaks of (``mcr_reduce.use``).
+READINGS = {"first": ("gsm8k", "math500", "humaneval", "mbpp"), "code": ("leetcode", "mbpp2")}
+TASKS = READINGS["first"]
+FAMILY = {"gsm8k": "math", "math500": "math", "humaneval": "code", "mbpp": "code", "leetcode": "code", "mbpp2": "code"}
 # New tokens. MATH-500 had 1,024 at the registration: Amendment 1.
-CAPS = {"gsm8k": 512, "math500": 2048, "humaneval": 768, "mbpp": 512, "sql": 320, "api": 320}
-GOOD = {"gsm8k": "number", "math500": "form", "humaneval": "ran", "mbpp": "ran", "sql": "rows", "api": "calls"}
+CAPS = {"gsm8k": 512, "math500": 2048, "humaneval": 768, "mbpp": 512, "leetcode": 1024, "mbpp2": 512, "sql": 320, "api": 320}
+GOOD = {"gsm8k": "number", "math500": "form", "humaneval": "ran", "mbpp": "ran", "leetcode": "ran", "mbpp2": "ran", "sql": "rows",
+        "api": "calls"}
 WALL = 10.0                                                     # seconds one program may run
+BARE = ("leetcode",)                                            # their programs see the standard library alone: Amendment 2
 
 HEAD = {
     "gsm8k": ("Solve the problem. Reason in a few short steps, then end with one line of the form\nAnswer: <number>\n\n"
@@ -36,7 +41,10 @@ HEAD = {
                   "else.\n\n```python\n{code}\n```"),
     "mbpp": ("Write a Python function for the task. It has to pass the tests. Answer with one ```python code block and "
              "nothing else.\n\nTask:\n{question}\n\nTests:\n{tests}"),
+    "leetcode": ("Solve the problem by completing the Python class. Answer with the whole class in one ```python code block "
+                 "and nothing else.\n\nProblem:\n{question}\n\n```python\n{code}\n```"),
 }
+HEAD["mbpp2"] = HEAD["mbpp"]
 
 
 def prompt(item):
@@ -45,8 +53,10 @@ def prompt(item):
         return S.prompt(item)
     if task == "humaneval":
         return HEAD[task].format(code=item["prompt"].rstrip("\n"))
-    if task == "mbpp":
+    if task in ("mbpp", "mbpp2"):
         return HEAD[task].format(question=item["question"], tests="\n".join(item["tests"]))
+    if task == "leetcode":
+        return HEAD[task].format(question=item["question"], code=item["starter"].rstrip())
     return HEAD[task].format(question=item["question"])
 
 
@@ -181,8 +191,10 @@ def code_of(text):
 
 def program(item, code):
     """The answer with the task's own tests after it."""
-    if item["task"] == "mbpp":
+    if item["task"] in ("mbpp", "mbpp2"):
         return "\n".join([code, "", item["setup"], *item["tests"], ""])
+    if item["task"] == "leetcode":                              # the data set's own imports and helpers, the class, its tests
+        return f"{item['head']}\n\n{code}\n\n{item['test']}\n\ncheck({item['entry']})\n"
     whole = re.search(r"(?m)^def[ \t]+%s\b" % re.escape(item["entry"]), code)
     body = item["head"] + "\n" + code if whole else item["prompt"] + code
     return f"{body}\n\n{item['test']}\n\ncheck({item['entry']})\n"
@@ -215,12 +227,14 @@ def _limits():
         pass
 
 
-def run_python(source, wall=WALL):
-    """(1, 'ran') when the program ends with exit code 0 inside the limits; otherwise 0 and the kind of failure."""
+def run_python(source, wall=WALL, bare=False):
+    """(1, 'ran') when the program ends with exit code 0 inside the limits; otherwise 0 and the kind of failure. ``bare``:
+    without the interpreter's installed packages, so that the same answer scores the same on every machine."""
     with tempfile.TemporaryDirectory(prefix="mcr-") as d:
         Path(d, "p.py").write_text(source, encoding="utf-8")
         with open(Path(d, "err"), "wb") as err:
-            p = subprocess.Popen([sys.executable, "-I", "-B", "p.py"], cwd=d, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            p = subprocess.Popen([sys.executable, "-I", "-B", *(["-S"] if bare else []), "p.py"], cwd=d, stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL,
                                  stderr=err, env={"PATH": "/usr/bin:/bin", "HOME": d, "TMPDIR": d, "PYTHONHASHSEED": "0"},
                                  preexec_fn=_limits, start_new_session=True)
             try:
@@ -249,10 +263,11 @@ def score_code(item, text):
     code = code_of(text)
     if not code.strip():
         return 0, "no code"
-    return run_python(program(item, code))
+    return run_python(program(item, code), bare=item["task"] in BARE)
 
 
-SCORE = {**S.SCORE, "gsm8k": score_gsm8k, "math500": score_math500, "humaneval": score_code, "mbpp": score_code}
+SCORE = {**S.SCORE, "gsm8k": score_gsm8k, "math500": score_math500, "humaneval": score_code, "mbpp": score_code,
+         "leetcode": score_code, "mbpp2": score_code}
 
 
 def finished(task, text):
@@ -289,15 +304,27 @@ def humaneval_item(i, row):
             "test": row["test"], "reference": row["canonical_solution"]}
 
 
-def mbpp_item(i, row):
-    return {"id": f"mbpp-{row['task_id']}", "task": "mbpp", "question": row["text"].strip(), "tests": list(row["test_list"]),
+def mbpp_item(i, row, task="mbpp"):
+    return {"id": f"mbpp-{row['task_id']}", "task": task, "question": row["text"].strip(), "tests": list(row["test_list"]),
             "setup": row.get("test_setup_code") or "", "reference": row["code"]}
 
 
-ITEM = {"gsm8k": gsm8k_item, "math500": math500_item, "humaneval": humaneval_item, "mbpp": mbpp_item}
+def mbpp2_item(i, row):
+    """A row of one of MBPP's other splits. Its number is MBPP's own, which no row of the test split has."""
+    return mbpp_item(i, row, "mbpp2")
 
 
-def telling(item):
+def leetcode_item(i, row):
+    return {"id": f"leetcode-{row['question_id']}", "task": "leetcode", "question": row["problem_description"].strip(),
+            "starter": row["starter_code"], "head": row["prompt"], "entry": row["entry_point"], "test": row["test"],
+            "reference": row["completion"], "level": row["difficulty"]}
+
+
+ITEM = {"gsm8k": gsm8k_item, "math500": math500_item, "humaneval": humaneval_item, "mbpp": mbpp_item, "leetcode": leetcode_item,
+        "mbpp2": mbpp2_item}
+
+
+def telling(item, wall=WALL):
     """Whether the task's own reference is scored as right: an item that fails this cannot tell a right answer from a wrong one."""
     task = item["task"]
     if task == "gsm8k":
@@ -305,4 +332,4 @@ def telling(item):
     if task == "math500":
         return score_math500(item, "Answer: " + item["reference"])[0] == 1
     whole = item["prompt"] + item["reference"] if task == "humaneval" else item["reference"]
-    return run_python(program(item, whole))[0] == 1             # the task authors' code, not a model's
+    return run_python(program(item, whole), wall, item["task"] in BARE)[0] == 1     # the task authors' code, not a model's

@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """MCR's kit for real on a tiny CPU model in the released layout: one process per arm through the package trainer and
-loader, the cut, answers to all six tests, and the verdict. No answer is run as a program here: the sandbox has its own
-tests in tests/test_mcr.py."""
+loader, the cut, answers to every test of a reading, and the verdict. No answer is run as a program here: the sandbox has
+its own tests in tests/test_mcr.py."""
 
 import importlib.util
 import json
@@ -35,14 +35,27 @@ def more_items():
            "math500": lambda i: {"problem": f"Half of {i}?", "answer": r"\frac{%d}{2}" % i},
            "humaneval": lambda i: {"entry_point": "f", "prompt": f"def f(a):\n    # add {i}\n", "test": "def check(c):\n    pass\n",
                                    "canonical_solution": f"    return a + {i}\n"},
-           "mbpp": lambda i: {"task_id": i, "text": f"Add {i}.", "test_list": [f"assert f(0) == {i}"], "code": f"def f(a):\n    return a + {i}\n"}}
+           "mbpp": lambda i: {"task_id": i, "text": f"Add {i}.", "test_list": [f"assert f(0) == {i}"], "code": f"def f(a):\n    return a + {i}\n"},
+           "leetcode": lambda i: {"question_id": i, "difficulty": "Easy", "problem_description": f"Add {i}.", "prompt": "",
+                                  "starter_code": "class Solution:\n    def f(self, a):\n        ", "entry_point": "Solution().f",
+                                  "test": "def check(c):\n    pass\n", "completion": f"class Solution:\n    def f(self, a):\n        return a + {i}\n"}}
+    row["mbpp2"] = row["mbpp"]
     return {t: [D.ITEM[t](i, row[t](i)) for i in range(6)] for t in D.TASKS}
+
+
+def speak():
+    """The reading this process was started for (``MCR_SMOKE_READING``), before anything of it is made small."""
+    from bench.mcr import mcr_reduce as R
+
+    R.use(os.environ.get("MCR_SMOKE_READING", "first"))
+    return R.READING
 
 
 def build(root):
     """NMOE's tiny checkpoint and kept list, and six items of each new test with their frozen ids."""
     from bench.mcr import mcr_data as D
 
+    speak()
     helper("test_nmoe_smoke").build(root)
     more = more_items()
     (root / "more.json").write_text(json.dumps(more))
@@ -61,12 +74,13 @@ def shrink(mp, root):
     mp.setattr(R, "IDS", root / "mcr_ids.json")
     mp.setattr(R, "launched", lambda out: R.read(out / "launch.json"))      # the pins are the box's; tests/test_mcr.py covers them
     mp.setattr(R, "earlier", lambda arm, task, ids: [0] * len(ids))         # NMOE never read these items
-    mp.setattr(D, "run_python", lambda source, wall=None: (0, "not run here"))
+    mp.setattr(D, "run_python", lambda source, wall=None, bare=False: (0, "not run here"))
     mp.setattr(D, "secrets_visible", lambda *a, **k: [])
     return C, R
 
 
 def child(arm, snapshot, out, batches=None):
+    reading = speak()
     mp = pytest.MonkeyPatch()
     fx = helper("test_lin_measure_smoke")
     for k in fx.KERNELS:
@@ -99,6 +113,7 @@ def child(arm, snapshot, out, batches=None):
         mcr_run.six_tests()
         tok = AutoTokenizer.from_pretrained(snapshot / "original")
         sapi_run.write(out / "launch.json", dict(
+            {"reading": reading} if reading != "first" else {},
             schema=R.SCHEMA, head="0" * 40, main="0" * 40, gpu="none", gpu_bytes=0, secrets=[], keep=C.sha(snapshot / "razor.json"),
             original={"revision": "original", "config_sha256": C.sha(snapshot / "original" / "config.json")},
             prompts=mcr_run.prompts_digest(tok, mcr_run.work(items, more))))
@@ -111,14 +126,29 @@ def child(arm, snapshot, out, batches=None):
 
 def start(*argv):
     env = helper("test_lin_measure_smoke")._inherited_env()
-    env.update(HF_HUB_OFFLINE="1", OMP_NUM_THREADS="2", PYTHONPATH=os.pathsep.join([str(ROOT), env.get("PYTHONPATH", "")]))
+    env.update(HF_HUB_OFFLINE="1", OMP_NUM_THREADS="2", PYTHONPATH=os.pathsep.join([str(ROOT), env.get("PYTHONPATH", "")]),
+               MCR_SMOKE_READING=os.environ.get("MCR_SMOKE_READING", "first"))
     r = subprocess.run([sys.executable, __file__, *map(str, argv)], cwd=ROOT, env=env, timeout=280, text=True, capture_output=True)
     assert r.returncode == 0, r.stdout[-3000:] + r.stderr[-5000:]
     return r.stdout
 
 
+@pytest.fixture(params=["first"])
+def reading(request, monkeypatch):
+    """The reading that a test and the processes it starts speak of. The first again after it."""
+    from bench.mcr import mcr_data as D
+    from bench.mcr import mcr_reduce as R
+
+    for k in ("READING", "ALL", "FAMILIES", "IDS", "FIRST_S"):
+        monkeypatch.setattr(R, k, getattr(R, k))
+    monkeypatch.setattr(D, "TASKS", D.TASKS)
+    monkeypatch.setenv("MCR_SMOKE_READING", request.param)
+    R.use(request.param)
+    return request.param
+
+
 @pytest.fixture()
-def tiny(tmp_path):
+def tiny(tmp_path, reading):
     for dep in ("torch", "transformers", "bitsandbytes", "safetensors"):
         pytest.importorskip(dep)
     start("build", tmp_path)
@@ -136,7 +166,8 @@ def pinned(mp, C, R, tiny):
                                  deadline=time.time() + 1e5)
 
 
-def test_the_whole_run(tiny, monkeypatch):
+@pytest.mark.parametrize("reading", ["first", "code"], indirect=True)
+def test_the_whole_run(tiny, reading, monkeypatch):
     pytest.importorskip("nf4_qlora")
     C, R = shrink(monkeypatch, tiny)
     from bench.mcr import mcr_data as D
@@ -145,7 +176,7 @@ def test_the_whole_run(tiny, monkeypatch):
     args = pinned(monkeypatch, C, R, tiny)
     start("arm", "launch", tiny, args.out)
     told = json.loads((args.out / "launch.json").read_text())
-    assert told["keep"] == R.KEEP and told["original"] == R.ORIGINAL and told["secrets"] == []
+    assert told["keep"] == R.KEEP and told["original"] == R.ORIGINAL and told["secrets"] == [] and told.get("reading", "first") == reading
     seen = []
 
     def call(arm, snapshot, batches, seconds):
@@ -159,14 +190,15 @@ def test_the_whole_run(tiny, monkeypatch):
     assert sorted(p.name for p in (args.out / "passes").glob("*.json")) == sorted(
         [f"{a}-chat-{t}.json" for a in R.ARMS for t in R.ALL] + [f"repeat-chat-{t}.json" for t in D.TASKS])
     assert {a: doc["arms"][a]["expert_bytes"] for a in R.ARMS} == {a: R.nmoe.expert_bytes(n) for a, n in R.EXPERTS.items()}
-    assert set(doc["families"]) == {"math", "code"} and doc["families"]["math"]["items"] == doc["families"]["code"]["items"] == 12
+    assert {f: p["items"] for f, p in doc["families"].items()} == {f: 6 * len(ts) for f, ts in R.FAMILIES.items()}
+    assert set(doc["families"]) == ({"math", "code"} if reading == "first" else {"code"}) and doc.get("reading", "first") == reading
     rows = {a: {t: json.loads((args.out / "passes" / f"{a}-chat-{t}.json").read_text())["rows"] for t in R.ALL} for a in R.ARMS}
     assert [r["text"] for t in R.ALL for r in rows["orig256"][t]] != [r["text"] for t in R.ALL for r in rows["razor128"][t]]
     assert all(r["tokens"] <= CAP for a in R.ARMS for t in R.ALL for r in rows[a][t])
-    assert {r["why"] for a in R.ARMS for t in ("humaneval", "mbpp") for r in rows[a][t]} <= {"not run here", "no code"}
+    assert {r["why"] for a in R.ARMS for t in R.FAMILIES["code"] for r in rows[a][t]} <= {"not run here", "no code"}
     # A second arm in other batch sizes than the original's is refused by the reducer.
     arm = json.loads((args.out / "arm-razor128.json").read_text())
-    (args.out / "arm-razor128.json").write_text(json.dumps(dict(arm, batches=dict(every, mbpp=2))))
+    (args.out / "arm-razor128.json").write_text(json.dumps(dict(arm, batches={**every, D.TASKS[-1]: 2})))
     assert R.reduce_dir(args.out)["verdict"] == "VOID"
 
 

@@ -1,6 +1,6 @@
 # Copyright (c) 2026 Cerin Amroth LLC. MIT license (see LICENSE).
 """MCR on one prepared host: the original and its 128-expert cut answer four math and code tests and SAPI's first items, one
-process each, offline, no training (MCR-PREREG.md).
+process each, offline, no training (MCR-PREREG.md). ``--reading code`` reads Amendment 2's two code tests in their place.
 
     orig256    the original checkpoint. It settles each test's batch size, and answers the first items of the new tests twice.
     razor128   the original cut to RAZOR's published 128 experts per layer.
@@ -39,7 +39,7 @@ def six_tests():
 
 
 def work(items, more):
-    """Each test's items, in the order of the passes: SAPI's first items, then the four new tests."""
+    """Each test's items, in the order of the passes: SAPI's first items, then the reading's new tests."""
     return dict({t: items[t]["test"][:rule.CONTROL_N] for t in rule.CONTROL}, **{t: more[t] for t in D.TASKS})
 
 
@@ -109,13 +109,15 @@ def launch(args):
     frozen = json.loads(rule.IDS.read_text(encoding="utf-8"))["items"]
     require(all(S.digest(more[t]) == frozen[t]["sha256"] for t in D.TASKS), "the new items are not the frozen ones")
     sapi.write(args.out / "launch.json", dict(
-        N.stack(), schema=rule.SCHEMA, keep=nmoe_cut.sha(args.razor), ids_sha256=rule.nmoe.ids_sha(), more_sha256=rule.more_sha(),
+        N.stack(), **({"reading": rule.READING} if rule.READING != "first" else {}),
+        schema=rule.SCHEMA, keep=nmoe_cut.sha(args.razor), ids_sha256=rule.nmoe.ids_sha(), more_sha256=rule.more_sha(),
         original={"revision": args.original.name, "config_sha256": nmoe_cut.sha(args.original / "config.json")},
         prompts=prompts_digest(AutoTokenizer.from_pretrained(args.original), work(items, more)), secrets=D.secrets_visible()))
 
 
 def command(args, arm, snapshot=None, batches=None):
-    out = [sys.executable, "-m", "bench.mcr.mcr_run", "--arm", arm, "--items", args.items, "--more", args.more, "--out", args.out]
+    out = [sys.executable, "-m", "bench.mcr.mcr_run", "--arm", arm, "--items", args.items, "--more", args.more, "--out", args.out,
+           "--reading", rule.READING]
     extra = ({"--snapshot": snapshot, "--batches": json.dumps(batches, sort_keys=True) if batches else None} if snapshot
              else {"--original": args.original, "--razor": args.razor})
     return [str(x) for x in out + [y for kv in extra.items() if kv[1] for y in kv]]
@@ -174,6 +176,7 @@ def parser():
     p.add_argument("--deadline", type=int)
     p.add_argument("--batches", type=json.loads)
     p.add_argument("--arm", choices=("launch", *rule.ARMS))
+    p.add_argument("--reading", choices=tuple(D.READINGS), default="first")
     return p
 
 
@@ -183,6 +186,7 @@ if __name__ == "__main__":
         if isinstance(v, Path):
             setattr(a, k, v.absolute())
     a.device, a.cap = "cuda", None
+    rule.use(a.reading)
     os.environ.update(HF_HUB_OFFLINE="1", HF_DATASETS_OFFLINE="1", PYTORCH_CUDA_ALLOC_CONF="expandable_segments:True")
     if a.arm == "launch":
         launch(a)

@@ -35,6 +35,21 @@ PINS = {"tree": "db3860b0c5d404ecda7f9b20fc0c14c654a408c6",
         "package_sha256": "6a854bd877207257585c93aac39deb9c2babf45616fec340b408353d6efc9d61",
         "kernel": base.PINS["kernel"], "versions": base.PINS["versions"]}
 ORIGINAL, KEEP = nmoe.ORIGINAL, nmoe.KEEP["razor128"]
+# Amendment 2 reads two code tests in a reading of its own. What differs by reading: the new tests (``D.TASKS``), their
+# frozen ids, and the seconds the original's arm is given before any arm is measured.
+READING = "first"
+IDS_OF = {"first": IDS, "code": IDS.with_name("mcr_ids_code.json")}
+FIRST_OF = {"first": FIRST_S, "code": 17500}
+
+
+def use(name):
+    """Speak of one reading from here on: the plan's four tests ("first") or Amendment 2's two code tests ("code")."""
+    global READING, ALL, FAMILIES, IDS, FIRST_S
+    require(name in D.READINGS, "reading: not one of MCR's")
+    READING, D.TASKS = name, D.READINGS[name]
+    ALL = CONTROL + D.TASKS
+    FAMILIES = {f: ts for f, ts in ((f, tuple(t for t in D.TASKS if D.FAMILY[t] == f)) for f in ("math", "code")) if ts}
+    IDS, FIRST_S = IDS_OF[name], FIRST_OF[name]
 
 
 def need_s(walls):
@@ -56,6 +71,7 @@ def launched(out):
     doc = read(out / "launch.json")
     want = dict(PINS, original=ORIGINAL, keep=KEEP, ids_sha256=nmoe.ids_sha(), more_sha256=more_sha())
     require(all(v is not None and doc.get(k) == v for k, v in want.items()), "launch: a pin differs")
+    require(doc.get("reading", "first") == READING, "launch: another reading")
     require(re.fullmatch(r"[0-9a-f]{40}", str(doc.get("head"))) and number(doc.get("gpu_bytes"), MIN_CARD), "launch: head or card")
     require(re.fullmatch(r"[0-9a-f]{64}", str(doc.get("prompts"))), "launch: prompts")
     require(doc.get("secrets") == [], "launch: something secret was within reach of the programs")
@@ -177,8 +193,26 @@ def stopped(out, walls):
 
 
 def reduce(out):
+    """The verdict of the reading that the evidence names. This process speaks of its own reading again afterwards."""
+    name = read(out / "launch.json").get("reading", "first")
+    if name == READING:
+        return verdict(out)
+    was = (READING, D.TASKS, ALL, FAMILIES, IDS, FIRST_S)
+    use(name)
+    try:
+        return verdict(out)
+    finally:
+        restore(was)
+
+
+def restore(was):
+    global READING, ALL, FAMILIES, IDS, FIRST_S
+    READING, D.TASKS, ALL, FAMILIES, IDS, FIRST_S = was
+
+
+def verdict(out):
     launch, ids = launched(out), frozen_ids()
-    doc = {"schema": SCHEMA, "launch": launch}
+    doc = dict({"schema": SCHEMA, "launch": launch}, **({"reading": READING} if READING != "first" else {}))
     told = arm_file(out, ARMS[0], launch)
     batches = doc["batches"] = told["batches"]
     ran = {ARMS[0]: passes(out, ARMS[0], ids, batches)}

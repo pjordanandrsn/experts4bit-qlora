@@ -292,7 +292,7 @@ def test_the_frozen_ids_are_whole():
     assert {t: len(v) for t, v in ids.items()} == {"gsm8k": 800, "math500": 250, "humaneval": 164, "mbpp": 498}
     assert all(len(set(v)) == len(v) and all(i.startswith(t + "-") for i in v) for t, v in ids.items())
     assert {t: doc["items"][t]["left_out"] for t in D.TASKS} == {"gsm8k": [], "math500": [], "humaneval": [], "mbpp": ["mbpp-180", "mbpp-493"]}
-    assert {t: [s["repository"], s["revision"], s["file"]] for t, s in doc["sources"].items()} == {t: list(v) for t, v in I.SOURCES.items()}
+    assert {t: [s["repository"], s["revision"], s["file"]] for t, s in doc["sources"].items()} == {t: list(I.SOURCES[t]) for t in D.TASKS}
     assert all(len(doc[k][t]["sha256"]) == 64 for k in ("items", "sources") for t in D.TASKS) and doc["seed"] == I.SEED
     assert R.frozen_ids()["mbpp"] == ids["mbpp"] and len(R.frozen_ids()["sql"]) == len(R.frozen_ids()["api"]) == R.CONTROL_N
     assert sum(len(ids[t]) for t in R.FAMILIES["math"]) == 1050 and sum(len(ids[t]) for t in R.FAMILIES["code"]) == 662
@@ -315,4 +315,4 @@ def test_the_pins_are_whole_and_the_numbers_are_the_plans():
     assert all(R.PINS.values()) and R.ARMS == ("orig256", "razor128") and R.EXPERTS == {"orig256": 256, "razor128": 128}
     assert (R.MARGIN, R.SHOWN, R.MIN_BASE, R.MAX_FLIPS, R.MAX_CAPPED, R.CONTROL_N, R.CONTROL_SLACK, R.REPEAT) == (0.04, 0.02, 0.5, 0.08, 0.1, 400, 12, 64)
     assert R.ALL == ("sql", "api", "gsm8k", "math500", "humaneval", "mbpp") and R.need_s([]) == R.FIRST_S and R.need_s([1000]) == 1650
-    assert D.CAPS == {"gsm8k": 512, "math500": 2048, "humaneval": 768, "mbpp": 512, "sql": 320, "api": 320}
+    assert D.CAPS == {"gsm8k": 512, "math500": 2048, "humaneval": 768, "mbpp": 512, "leetcode": 1024, "mbpp2": 512, "sql": 320, "api": 320}
