@@ -284,4 +284,4 @@ def test_the_pins_are_whole_and_the_numbers_are_the_plans():
     assert all(R.PINS.values()) and R.ARMS == ("orig256", "razor128") and R.EXPERTS == {"orig256": 256, "razor128": 128}
     assert (R.MARGIN, R.SHOWN, R.MIN_BASE, R.MAX_FLIPS, R.MAX_CAPPED, R.CONTROL_N, R.CONTROL_SLACK, R.REPEAT) == (0.04, 0.02, 0.5, 0.08, 0.1, 400, 12, 64)
     assert R.ALL == ("sql", "api", "gsm8k", "math500", "humaneval", "mbpp") and R.need_s([]) == R.FIRST_S and R.need_s([1000]) == 1650
-    assert D.CAPS == {"gsm8k": 384, "math500": 640, "humaneval": 512, "mbpp": 384, "sql": 320, "api": 320}
+    assert D.CAPS == {"gsm8k": 512, "math500": 1024, "humaneval": 768, "mbpp": 512, "sql": 320, "api": 320}

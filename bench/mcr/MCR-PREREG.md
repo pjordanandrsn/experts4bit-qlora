@@ -37,17 +37,18 @@ trains nothing and times nothing.
 
 | test | source, at a pinned revision | items | limit, new tokens | right when |
 |---|---|---|---|---|
-| `gsm8k` | `openai/gsm8k`, `main` test split | 800 of 1,319, one fixed draw | 384 | the number on the last `Answer:` line equals the reference |
-| `math500` | `HuggingFaceH4/MATH-500`, test | 500 | 640 | the last `Answer:` line, or failing that the last boxed expression, is the reference in one spelling |
-| `humaneval` | `openai/openai_humaneval`, test | 164 | 512 | the first code block passes the task's own `check` |
-| `mbpp` | `google-research-datasets/mbpp`, `full` test split | 500 | 384 | the first code block passes the task's own asserts |
+| `gsm8k` | `openai/gsm8k`, `main` test split | 800 of 1,319, one fixed draw | 512 | the number on the last `Answer:` line equals the reference |
+| `math500` | `HuggingFaceH4/MATH-500`, test | 500 | 1,024 | the last `Answer:` line, or failing that the last boxed expression, is the reference in one spelling |
+| `humaneval` | `openai/openai_humaneval`, test | 164 | 768 | the first code block passes the task's own `check` |
+| `mbpp` | `google-research-datasets/mbpp`, `full` test split | 500 | 512 | the first code block passes the task's own asserts |
 | `sql`, `api` | SAPI's frozen test items (`bench/sapi/sapi_ids.json`) | the first 400 of each | 320 | as in SAPI |
 
 - **Frozen by id.** `mcr_items.py --freeze` writes the ids, the digests of the four files and of the items. The box
   rebuilds the items from the pinned files and refuses a difference. An item whose own reference answer its scorer does
   not accept is left out at the freeze and named in the ids file, so the counts above can fall by a few.
 - **The prompts** are in `mcr_data.py`. They ask for a few short steps and a last line `Answer: ...`, or for one code
-  block and nothing else. An answer stops early once that line or that block is complete.
+  block and nothing else. An answer stops early once that line or that block is complete, so the limits are set
+  generously: they cost time only where a model does not come to an end.
 - **Math is compared by spelling, not by algebra.** Boxes, `\left`, degree signs, units, `\dfrac` and `a/b`, a leading
   `x =` and thousands separators are written one way, and numbers and simple fractions are compared by value. Two
   answers that are equal but written differently beyond that count as different. That lowers both arms alike.
@@ -121,7 +122,8 @@ error is about 1 point.
 - Downloads are the original (71.9 GB), the kept list, SAPI's three files and the four test files (1.1 MB together).
   One cut is on disk beside the original: at least 150 GB of disk.
 - From NMOE's decode rate, about six decode steps a second in batches of 32, an arm is estimated at an hour and a
-  half, and at twice that in batches of 16. The deadline has to leave that for each arm, or the run ends in a stop.
+  half, at a little over two hours if every batch runs to its limit, and at twice either in batches of 16. The deadline
+  has to leave that for each arm, or the run ends in a stop.
 - A VOID, or a box that began its install and was not read, ends the lane. No automatic retry.
 - Every answer is scored a second time on another machine, the programs in the same kind of sandbox with nothing
   secret within reach.

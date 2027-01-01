@@ -21,7 +21,7 @@ from bench.sapi import sapi_data as S
 
 TASKS = ("gsm8k", "math500", "humaneval", "mbpp")
 FAMILY = {"gsm8k": "math", "math500": "math", "humaneval": "code", "mbpp": "code"}
-CAPS = {"gsm8k": 384, "math500": 640, "humaneval": 512, "mbpp": 384, "sql": 320, "api": 320}     # new tokens
+CAPS = {"gsm8k": 512, "math500": 1024, "humaneval": 768, "mbpp": 512, "sql": 320, "api": 320}    # new tokens
 GOOD = {"gsm8k": "number", "math500": "form", "humaneval": "ran", "mbpp": "ran", "sql": "rows", "api": "calls"}
 WALL = 10.0                                                     # seconds one program may run
 
