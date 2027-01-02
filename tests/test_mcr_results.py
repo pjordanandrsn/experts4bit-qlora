@@ -19,9 +19,9 @@ from bench.sapi import sapi_run
 
 MCR = Path(R.__file__).parent
 FIRST, SECOND, THIRD = (MCR / "receipts" / name for name in ("mcr-5090-1", "mcr-5090-2", "mcr-5090-3"))
-RAN = {FIRST: ("MCR-PREREG.md", "registration/mcr", "bf0b3c543f09b5f6fb738c08a47cffeb841d8b20"),
-       SECOND: ("MCR-PREREG-AMENDMENT-1.md", "registration/mcr-a1", "768c06b1295fbbcf93c5586c9f4840a2cb4abe59"),
-       THIRD: ("MCR-PREREG-AMENDMENT-2.md", "registration/mcr-a2", "4b2845d46fab274f0f4004d27bf7faf4049fe4d6")}
+RAN = {FIRST: ("MCR-PREREG.md", "registration/mcr", "bf0b3c543f09b5f6fb738c08a47cffeb841d8b20", "2027-01-01T08:52:22Z"),
+       SECOND: ("MCR-PREREG-AMENDMENT-1.md", "registration/mcr-a1", "768c06b1295fbbcf93c5586c9f4840a2cb4abe59", "2027-01-01T14:50:53Z"),
+       THIRD: ("MCR-PREREG-AMENDMENT-2.md", "registration/mcr-a2", "4b2845d46fab274f0f4004d27bf7faf4049fe4d6", "2027-01-01T19:53:47Z")}
 PLAN = {"MCR-PREREG.md": "a7746403f4efac307d9276b0490183f5fdf64627b7f0b4482d71540fb08d0b06",         # as registered
         "MCR-PREREG-AMENDMENT-1.md": "ef559d7ad83986083fc9cd8a6cc904a4928b815872e687856454f4b47a6502b4",
         "MCR-PREREG-AMENDMENT-2.md": "7872a68995c953d2b9c62ad305c1e1b7accd0c4e9d6b7bfbc5fc9310688685f7"}
@@ -94,13 +94,16 @@ def test_the_digests_are_the_files(box):
         here.pop(name)
     assert {"launch.json", "verdict.json", "registration.json", "snapshot_hashes_original.json"} <= here.keys() and sums == {**here, **store}
     assert {n.removesuffix(".gz") for n in here if n.startswith("passes/")} == {n for n in store if n.startswith("passes/")}
+    assert {n for n in store if not n.startswith("passes/")} == {"registration.launcher.json"}         # the launcher's own three fields
 
 
 @every
 def test_each_box_ran_the_commit_registered_for_it(box):
     launch, told = (json.loads((box / n).read_text()) for n in ("launch.json", "registration.json"))
-    path, ref, commit = RAN[box]
-    assert told == {"path": f"bench/mcr/{path}", "commit": commit, "ref": f"refs/heads/{ref}"} and launch["head"] == commit
+    path, ref, commit, when = RAN[box]
+    assert told == {"schema": "registration-state/1", "repo": "experts4bit-qlora", "state": "pushed", "checked_at": when,
+                    "path": f"bench/mcr/{path}", "blob_sha256": PLAN[path], "commit": commit, "ref": f"refs/heads/{ref}",
+                    "package_tree": R.PINS["tree"]} and launch["head"] == commit          # scripts/check_premerge_receipts.py reads it
     assert launch["tree"] == R.PINS["tree"] and launch["package_sha256"] == R.PINS["package_sha256"] and launch["secrets"] == []
     items = {FIRST: FIRST / "mcr_ids.registered.json", SECOND: R.IDS, THIRD: R.IDS_OF["code"]}[box]
     assert launch["more_sha256"] == sha(items.read_bytes()) and launch.get("reading", "first") == ("code" if box == THIRD else "first")

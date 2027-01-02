@@ -1,5 +1,11 @@
 {
- "path": "bench/mcr/MCR-PREREG-AMENDMENT-2.md",
+ "blob_sha256": "7872a68995c953d2b9c62ad305c1e1b7accd0c4e9d6b7bfbc5fc9310688685f7",
+ "checked_at": "2027-01-01T19:53:47Z",
  "commit": "4b2845d46fab274f0f4004d27bf7faf4049fe4d6",
- "ref": "refs/heads/registration/mcr-a2"
+ "package_tree": "db3860b0c5d404ecda7f9b20fc0c14c654a408c6",
+ "path": "bench/mcr/MCR-PREREG-AMENDMENT-2.md",
+ "ref": "refs/heads/registration/mcr-a2",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
 }
