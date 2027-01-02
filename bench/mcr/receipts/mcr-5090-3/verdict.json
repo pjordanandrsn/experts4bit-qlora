@@ -1,0 +1,201 @@
+{
+ "arms": {
+  "orig256": {
+   "allocated": 21745746944,
+   "batches": {
+    "api": 32,
+    "leetcode": 32,
+    "mbpp2": 32,
+    "sql": 32
+   },
+   "expert_bytes": 16617392960,
+   "peak": 32011048448,
+   "tasks": {
+    "api": {
+     "capped": 0.0,
+     "invalid": 0.015,
+     "of": 400,
+     "right": 266,
+     "share": 0.665,
+     "steps": 2250,
+     "wall_s": 412.5436500430005
+    },
+    "leetcode": {
+     "capped": 0.06499759268175252,
+     "invalid": 0.23736157920077033,
+     "of": 2077,
+     "right": 1584,
+     "share": 0.7626384207992296,
+     "steps": 61619,
+     "wall_s": 10669.032718749004
+    },
+    "mbpp2": {
+     "capped": 0.03164556962025317,
+     "invalid": 0.1540084388185654,
+     "of": 474,
+     "right": 401,
+     "share": 0.8459915611814346,
+     "steps": 7134,
+     "wall_s": 1162.4605156260077
+    },
+    "sql": {
+     "capped": 0.0,
+     "invalid": 0.0075,
+     "of": 400,
+     "right": 280,
+     "share": 0.7,
+     "steps": 788,
+     "wall_s": 172.95232609399682
+    }
+   },
+   "wall_s": 13832.471003794002
+  },
+  "razor128": {
+   "allocated": 13300777984,
+   "batches": {
+    "api": 32,
+    "leetcode": 32,
+    "mbpp2": 32,
+    "sql": 32
+   },
+   "expert_bytes": 8308738880,
+   "peak": 23566144000,
+   "tasks": {
+    "api": {
+     "capped": 0.0025,
+     "invalid": 0.025,
+     "of": 400,
+     "right": 264,
+     "share": 0.66,
+     "steps": 2398,
+     "wall_s": 406.6001147030038
+    },
+    "leetcode": {
+     "capped": 0.18440057775637939,
+     "invalid": 0.37072701011073667,
+     "of": 2077,
+     "right": 1307,
+     "share": 0.6292729898892634,
+     "steps": 65584,
+     "wall_s": 11256.217245934007
+    },
+    "mbpp2": {
+     "capped": 0.04008438818565401,
+     "invalid": 0.16877637130801687,
+     "of": 474,
+     "right": 394,
+     "share": 0.8312236286919831,
+     "steps": 6509,
+     "wall_s": 1073.1323169530078
+    },
+    "sql": {
+     "capped": 0.0025,
+     "invalid": 0.005,
+     "of": 400,
+     "right": 279,
+     "share": 0.6975,
+     "steps": 1082,
+     "wall_s": 183.63208525298978
+    }
+   },
+   "wall_s": 13606.991145933993
+  }
+ },
+ "batches": {
+  "api": 32,
+  "leetcode": 32,
+  "mbpp2": 32,
+  "sql": 32
+ },
+ "control": {
+  "cells": {
+   "orig256-api": {
+    "changed": 6,
+    "now": 266,
+    "then": 264
+   },
+   "orig256-sql": {
+    "changed": 2,
+    "now": 280,
+    "then": 282
+   },
+   "razor128-api": {
+    "changed": 11,
+    "now": 264,
+    "then": 261
+   },
+   "razor128-sql": {
+    "changed": 4,
+    "now": 279,
+    "then": 283
+   }
+  },
+  "ok": true
+ },
+ "families": {
+  "code": {
+   "items": 2551,
+   "loss": 0.11132889063112505,
+   "lower": 0.09767158728186762,
+   "only_cut": 98,
+   "only_original": 382,
+   "se": 0.008302312066417893,
+   "state": "GAP",
+   "upper": 0.12498619398038249
+  }
+ },
+ "launch": {
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "gpu_bytes": 33668988928,
+  "head": "4b2845d46fab274f0f4004d27bf7faf4049fe4d6",
+  "main": "bf2a58a8db24f7d6c05008c29e3ff8ea8f4e7bd1",
+  "prompts": "cf9904aa8e9a7c9a5da4c24b9d432e8dc362db6ed054be2f1a3b21e8bfc93af4"
+ },
+ "readable": {
+  "capped": 0.06499759268175252,
+  "flips": 0.03125,
+  "floor": 0.7626384207992296,
+  "ok": true
+ },
+ "reading": "code",
+ "schema": "sapi/1",
+ "tasks": {
+  "api": {
+   "items": 400,
+   "loss": 0.005,
+   "lower": -0.015168081271974932,
+   "only_cut": 11,
+   "only_original": 13,
+   "se": 0.012260231776276555,
+   "upper": 0.025168081271974934
+  },
+  "leetcode": {
+   "items": 2077,
+   "loss": 0.1333654309099663,
+   "lower": 0.11755997471916049,
+   "only_cut": 79,
+   "only_original": 356,
+   "se": 0.009608180055201098,
+   "upper": 0.14917088710077211
+  },
+  "mbpp2": {
+   "items": 474,
+   "loss": 0.014767932489451477,
+   "lower": -0.008510461055350887,
+   "only_cut": 19,
+   "only_original": 26,
+   "se": 0.014150999115381377,
+   "upper": 0.03804632603425384
+  },
+  "sql": {
+   "items": 400,
+   "loss": 0.0025,
+   "lower": -0.021153204006196885,
+   "only_cut": 16,
+   "only_original": 17,
+   "se": 0.014378847420180476,
+   "upper": 0.026153204006196883
+  }
+ },
+ "verdict": "RECOVER"
+}

@@ -1,0 +1,11 @@
+{
+ "blob_sha256": "ef559d7ad83986083fc9cd8a6cc904a4928b815872e687856454f4b47a6502b4",
+ "checked_at": "2027-01-01T14:50:53Z",
+ "commit": "768c06b1295fbbcf93c5586c9f4840a2cb4abe59",
+ "package_tree": "db3860b0c5d404ecda7f9b20fc0c14c654a408c6",
+ "path": "bench/mcr/MCR-PREREG-AMENDMENT-1.md",
+ "ref": "refs/heads/registration/mcr-a1",
+ "repo": "experts4bit-qlora",
+ "schema": "registration-state/1",
+ "state": "pushed"
+}

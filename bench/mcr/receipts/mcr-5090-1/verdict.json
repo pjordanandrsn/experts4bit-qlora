@@ -1,0 +1,97 @@
+{
+ "arms": {
+  "orig256": {
+   "allocated": 21745746944,
+   "batches": {
+    "api": 32,
+    "gsm8k": 32,
+    "humaneval": 32,
+    "math500": 32,
+    "mbpp": 32,
+    "sql": 32
+   },
+   "expert_bytes": 16617392960,
+   "peak": 31524264448,
+   "tasks": {
+    "api": {
+     "capped": 0.0,
+     "invalid": 0.015,
+     "of": 400,
+     "right": 266,
+     "share": 0.665,
+     "steps": 2250,
+     "wall_s": 393.3251387118362
+    },
+    "gsm8k": {
+     "capped": 0.01875,
+     "invalid": 0.01875,
+     "of": 800,
+     "right": 752,
+     "share": 0.94,
+     "steps": 10034,
+     "wall_s": 1626.8108744979836
+    },
+    "humaneval": {
+     "capped": 0.018292682926829267,
+     "invalid": 0.042682926829268296,
+     "of": 164,
+     "right": 157,
+     "share": 0.9573170731707317,
+     "steps": 2946,
+     "wall_s": 488.0588693963364
+    },
+    "math500": {
+     "capped": 0.176,
+     "invalid": 0.176,
+     "of": 500,
+     "right": 395,
+     "share": 0.79,
+     "steps": 15918,
+     "wall_s": 2614.1759074819274
+    },
+    "mbpp": {
+     "capped": 0.06224899598393574,
+     "invalid": 0.20883534136546184,
+     "of": 498,
+     "right": 394,
+     "share": 0.7911646586345381,
+     "steps": 7670,
+     "wall_s": 1236.8274830817245
+    },
+    "sql": {
+     "capped": 0.0,
+     "invalid": 0.0075,
+     "of": 400,
+     "right": 280,
+     "share": 0.7,
+     "steps": 788,
+     "wall_s": 168.18061919882894
+    }
+   },
+   "wall_s": 7957.516685973853
+  }
+ },
+ "batches": {
+  "api": 32,
+  "gsm8k": 32,
+  "humaneval": 32,
+  "math500": 32,
+  "mbpp": 32,
+  "sql": 32
+ },
+ "launch": {
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "gpu_bytes": 33670758400,
+  "head": "bf0b3c543f09b5f6fb738c08a47cffeb841d8b20",
+  "main": "bf2a58a8db24f7d6c05008c29e3ff8ea8f4e7bd1",
+  "prompts": "1f142187ad45ff8082177370762a5ba0c4d90f106274131092343f4631bc7322"
+ },
+ "readable": {
+  "capped": 0.176,
+  "flips": 0.01171875,
+  "floor": 0.79,
+  "ok": false
+ },
+ "schema": "sapi/1",
+ "verdict": "UNTESTED"
+}

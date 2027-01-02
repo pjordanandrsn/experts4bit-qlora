@@ -1,0 +1,24 @@
+[17:10:31] loading /root/mcr/scratch/razor128 via streaming 4-bit loader (CPU-RAM-light)...
+[17:10:31]   host CPUs: 63 visible, quota 20.16, torch threads 32, OMP_NUM_THREADS=None
+[17:10:32]   checkpoint: local directory /root/mcr/scratch/razor128
+[17:10:32]   untied output head recovered from 'lm_head.weight' (outside the 'model.language_model.' text-tower prefix, which would otherwise drop it)
+[17:10:32]   fusing + quantizing experts (up to 40x128) to nf4 (streaming)...
+[17:10:43]   quantized experts on 40/40 MoE layers (128 experts each)
+[17:10:43]   loading non-expert weights (attention/embeddings/router/norms/dense-mlp)...
+[17:10:52] [absmax-dq] 40 expert stacks: absmax 1.007 GB -> 0.256 GB (3.937x, bitsandbytes nested statistics)
+[17:10:52] attn LoRA 40 projs | train experts=True attn=True router=False
+/root/mcr/e4b/experts4bit_qlora/train.py:675: RuntimeWarning: [e4b.fast] this model's recurrent blocks run transformers' reference PyTorch path, outside the fused expert runtime: modeling_qwen3_5_moe.causal_conv1d_fn, modeling_qwen3_5_moe.causal_conv1d_update, modeling_qwen3_5_moe.torch_chunk_gated_delta_rule, modeling_qwen3_5_moe.torch_recurrent_gated_delta_rule. Install mamba-ssm / causal-conv1d / flash-linear-attention for their kernels.
+  n_fast = enable_fast_train(model, dgrad=True, absmax_dq=False)
+[17:10:52] [fast-train] 40 ExpertsLoRA wrapper(s) on the fused path (dgrad=True); chunked LM loss installed by enable_fast_train
+[17:10:52] loaded. trainable: 58,101,760 (lora 58,101,760 + router 0) | offload=off | GPU mem: 13.30 GB
+[17:10:52] preparing dataset (alpaca, response-only loss)...
+[transformers] `causal_conv1d_fn` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `chunk_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+[transformers] `causal_conv1d_update` is falling back to its reference PyTorch implementation because `causal_conv1d` is not installed. This is correct but much slower; install `causal_conv1d` for the optimized kernel.
+[transformers] `fused_recurrent_gated_delta_rule` is falling back to its reference PyTorch implementation because `flash-linear-attention` is not installed. This is correct but much slower; install `flash-linear-attention` for the optimized kernel.
+razor128 chat sql: 279/400 in 180s, 1082 decode steps
+razor128 chat api: 264/400 in 408s, 2398 decode steps
+razor128 chat gsm8k: 739/800 in 1721s, 10767 decode steps
+razor128 chat math500: 219/250 in 2299s, 13512 decode steps
+razor128 chat humaneval: 155/164 in 477s, 2814 decode steps
+razor128 chat mbpp: 378/498 in 1276s, 7608 decode steps
