@@ -1,0 +1,8 @@
+{
+  "method": "vast-destroy",
+  "evidence": "{\"destroy\": {\"at\": \"2026-11-30T16:05:16Z\", \"http\": 200, \"instance_id\": \"INSTANCE\", \"method\": \"vast-destroy\"}, \"instance_absent\": true, \"list_after\": [], \"reason\": \"heartbeat-loss\"}",
+  "complete": true,
+  "reason": "heartbeat-loss",
+  "instance_id": "INSTANCE",
+  "at": "2026-11-30T16:05:16Z"
+}

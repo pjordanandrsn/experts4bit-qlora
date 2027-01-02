@@ -1,0 +1,7 @@
+{
+  "run_id": "pgx2-4090-r3-2-2",
+  "reason": "the controller guard destroyed the instance at 16:05:15Z on heartbeat-loss (the controller machine was overloaded: load average 26, 18 GB swap); the instance is verified gone and the driver was polling a box that no longer exists",
+  "by": "OPERATOR",
+  "at": "2026-11-30T16:14:55Z",
+  "no_fetch": true
+}

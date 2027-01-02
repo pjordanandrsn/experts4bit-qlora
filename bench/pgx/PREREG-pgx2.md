@@ -266,3 +266,168 @@ findings in different orders, and each verifies under each seed. Every way a rec
 still a strike. Code mutants of the comparison were each killed. They are listed in the PR.
 
 **The kit.** The stop pins the amended classifier's sha. The kit is cut from this amendment's merge and approved afresh.
+
+## Amendment 3 (2026-11-30): controller starvation, from `pgx2-4090-r3-2-2`, registered before any further box
+
+Written 2026-11-30 after `pgx2-4090-1-2-2`'s and `pgx2-4090-r3-2-2`'s receipts, before any further PGX2 box. The host-fault
+rule, Amendments 1 and 2, the strikes, the per-box worsts and the launch rule all stand. This amendment adds one class of
+record, one retry id for box 2, one pin rule and the conditions the next box launches under.
+
+**The records.**
+- `pgx2-4090-1-2-2` (box 2) was refused rc 19 before STARTED: its hub download measured 37.3 MB/s, under the 40 MB/s floor.
+  As registered, that is not a strike, and the box is retried. USD 0.030.
+- `pgx2-4090-r3-2-2`, the retry, was pinned to the same machine and passed the download check. Its guard was armed at
+  15:55:12Z. At 16:05:15Z the controller-side guard fired on `heartbeat-loss` and destroyed the box. By the operator's
+  account the box was in its installs; the record, with nothing fetched, cannot show how far it had got. The destroy was
+  answered (`http` 200), the listing after it was answered and no longer held the instance, and the proof is complete. The
+  launcher was not dead. Its heartbeat file holds 16:14:55Z, nine minutes and forty seconds after the firing. At that second
+  it took an abort request and stopped its command, and it wrote the receipt itself at 16:15:00Z: `ALARM`, USD 0.188,
+  nothing fetched. The record's files are in `tests/fixtures/ctlstarved_pgx2_r3/`, redacted (the provider's ids stay in the
+  private store).
+
+**What the record shows, and what it does not.** The guard waits `heartbeat_timeout_s`, 30 s here, for a heartbeat that the
+launcher's own thread refreshes every 10 s. The record shows that the guard judged the heartbeat lost while the process that
+writes it was still running:
+- the heartbeat's last stamp and the receipt's `finished_at` are both later than the firing;
+- the receipt records that the guard had already exited 0 while the launcher's command was still running;
+- the launcher adopted the guard's proof and destroyed nothing itself.
+
+The record **does not show why the heartbeat was late**. The operator's account is a starved controller: a load average near
+27 and 18 of 19 GB of swap in use, under a backup and an indexer. The abort request carries that sentence, but neither the
+launcher nor the guard writes a load or swap figure. So the class below is named for the reported cause and defined by the
+evidence that the launcher was alive. The precondition at the end of this amendment makes the next record carry the figures.
+
+**Under the registered rules.** Amendment 1 foresaw a heartbeat lost while the provider still answered: "it is not a
+controller fault, and the lane stops for a person". Both happened. `controller_fault.py` answers that
+`pgx2-4090-r3-2-2` is not a controller fault, and the lane stopped. This amendment registers what such a record is when the
+launcher is shown alive, before any other box runs. A crashed launcher, or one whose heartbeat does not outlive the firing,
+is still not excused.
+
+**The owner's decision.** The lane stopped as Amendment 1 registered, and the record was put to the owner with this
+amendment's draft. The owner's decision of 2026-11-30 is that PGX2 continues under the class this amendment registers,
+once. The stop is not struck from the record: it fired, and this amendment is what follows it. Two things this amendment
+does after the fact are stated here as facts, not left open:
+- it defines a class out of the case Amendment 1 said stops the lane for a person, after seeing a record of that case;
+- by the classifier's letter `pgx2-4090-r3-2-2` is not a controller fault, so Amendment 1's "a second controller fault
+  ends the lane" does not fire. Its reason does apply: this is the second healthy box this controller destroyed. That is
+  why the class is allowed once, and why the conditions below stand in front of the next box.
+
+**The rule.** `bench/common/controller_starved.py` classes a box as a **controller starvation** only when all six hold:
+1. `guard-armed.json` and `guard-firing.json` are one guard's: the same `pid` and `instance_id`; the firing's `reason` is
+   exactly `heartbeat-loss`; the armed record's `heartbeat_timeout_s` is a positive number; the firing is not before the
+   arming;
+2. `teardown-proof.json` is that guard's proof and the only proof (no `teardown-proof.guard.json`: the launcher destroyed
+   nothing itself): its `reason` is `heartbeat-loss`, its `instance_id` is the guard's, `complete` is true, and its evidence
+   reads `instance_absent` true, a destroy answered with `http` 200, and `list_after` a list without the instance. The
+   provider answered. That separates this class from Amendment 1's, whose `list_after` is `"UNKNOWN"`;
+3. the launcher outlived the firing: `heartbeat` holds one UTC stamp at least `heartbeat_timeout_s` after the firing. The
+   launcher alone writes that file, from its heartbeat thread, while its command runs;
+4. `receipt.json` is the launcher's own account of that: `status` is `ALARM`; `finished_at` is at least
+   `heartbeat_timeout_s` after the firing; `teardown_proof` equals `teardown-proof.json`; `environment.guard_exited_early` is
+   `"0"`; and `notes` starts with the launcher's own words for a guard teardown under an abort,
+   `instance torn down before the launcher's own teardown: heartbeat-loss (aborted on request by`;
+5. the run was closed by an abort that fetched nothing: `abort-request.json` has `no_fetch` true, the receipt's
+   `experiment_id` as its `run_id`, and an `at` from the firing to `finished_at`; `environment.abort_request` is that same
+   request, and `environment.abort_fetch` reads `status` `skipped`. The request's `reason` is a person's sentence and is not
+   read;
+6. no lane directory was fetched.
+
+Anything else is not a controller starvation, and the lane's ordinary stop applies. That covers every unreadable, missing or
+malformed file or field, and each of these:
+- a heartbeat that stops before the firing plus the guard's timeout (a dead or stalled launcher);
+- a second proof (the launcher ran its own teardown);
+- a listing or a destroy that was not answered (Amendment 1's class, or the stop);
+- a guard that did not exit 0;
+- an abort that fetched, and a fetched lane directory.
+
+The guard's log is not read, as in Amendment 1.
+
+**The two classes exclude each other.** A controller fault needs a guard proof whose listing did not answer. A controller
+starvation needs no second proof and an answered listing. `controller_fault.py` is unchanged, byte for byte: P238's
+Amendment 7 reads the same file, and kits pin it by hash. `pgx2-4090-r1-2-1` is still a controller fault and is not a
+starvation; `pgx2-4090-r3-2-2` is a starvation and is not a controller fault. Tests hold all four.
+
+A controller starvation:
+- is not a strike and not a read;
+- is not a STARTED box (nothing came back, so whether it started is unknown): it is left out of the K = 2 count and the
+  started-spec rule;
+- is replaced under the next retry id, as a box that did not start is;
+- counts its ledger spend toward the launch rule;
+- happens **at most once** in the lane, counted apart from Amendment 1's one controller fault, which `pgx2-4090-r1-2-1`
+  used. A second record of this shape is not this class: the lane's ordinary stop applies, for a person.
+
+**This record.** `pgx2-4090-r3-2-2` is a controller starvation under the rule (`tests/test_controller_starved.py` reads its
+redacted record). It is the lane's one.
+
+**The retry id.** The registration gave three retry ids across the lane, and all three are used: r1 by Amendment 1's
+controller fault, r2 by box 1's reading, r3 by this record. This amendment registers one further id, for box 2 alone:
+**`pgx2-4090-r4-2-2`**. It replaces the id this record used. The id Amendment 1's controller fault used is not given back:
+Amendment 1 counted it as consumed, and that stands. Box 1 has ended and takes no further id. Box 2's next id is
+`pgx2-4090-r4-2-2`, and there is no id after it.
+
+`pgx_run.sh`, `pgx_drive.sh` and `pgx_schedule.py` accept exactly that one more id. Amendment 2 said box 2 runs box 1's
+box-side bytes. After this amendment it runs them with one more `case` line in the runner and one more digit in the
+schedule's id pattern, the least that an id the box accepts needs; no other box-side byte changes. `staged-pgx.sha256` moves
+for those two files:
+
+| staged file | before (box 1's bytes) | after |
+|---|---|---|
+| `pgx_run.sh` | `eeeb39aebab941bf4f2d9d653b8003466383225a3909636cae35f5d1d292c8fc` | `1be7a4eedadaca148202862c96f6b585c2ff33b122ef243737814a1e2e7ea487` |
+| `pgx_schedule.py` | `f9e7cf57f6611fd4855106e4ec7790d2b4a04265d2d0154d8455f27093da0794` | `ae4aaba7a89987122266a630f518b8b8d1d562b395217a7943230d773f387135` |
+
+**The pin rule.** The pin walk never pins a machine that refused rc 19 under an earlier id of the same box.
+`pgx2-4090-r3-2-2` was pinned to the machine that had refused `pgx2-4090-1-2-2` four minutes before. It passed the download
+check that time, but a link measured under the floor is a poor place to start a 120 GB fetch. The rule is enforced in the
+kit's pin walk, on the controller: it reads each earlier id's fetched exit code, and a machine whose box ended 19 is left
+out of the walk for every later id of that box. The kit is cut after this merge, so the code is the kit's, and the kit's
+review checks it with a dry run that offers the refused machine first. A box 2 on another machine than box 1's is labelled
+`cross_host`, as registered.
+
+**The precondition for the next box.** This amendment excuses one starved controller, so it names what stands in the way
+of the next one. The pin loop creates nothing while the controller is unhealthy. Before each create it reads, on the
+controller:
+- the 1-minute and the 5-minute load average (`os.getloadavg()`): each must be below the controller's logical CPU count
+  (`os.cpu_count()`);
+- the swap in use (`sysctl -n vm.swapusage` on macOS; `SwapTotal` minus `SwapFree` in `/proc/meminfo` on Linux): it must be
+  below 2 GiB.
+
+It reads them twice, 60 s apart, and both readings must pass. The second reading is taken immediately before the create,
+not only when the loop starts: a loop that waits on the market for an hour reads again before it creates anything. A figure
+that cannot be read counts as unhealthy. The two readings are written into the run's receipt directory as
+`controller-health.json` before the create, so the next record shows them. The figures reported for 2026-11-30 fail both
+tests.
+
+These thresholds are registered as proposals: no capture of this controller's own readout is committed yet. The kit's
+reader is not trusted until it is proven on a real capture of the controller's own `os.getloadavg()` and swap readout,
+committed with the kit and read by the kit's tests. Until then the next box does not launch.
+
+**The heartbeat condition for the next box.** The next box does not launch until one of these two holds, and the kit checks
+which:
+- **(a) the launcher's heartbeat change is deployed.** That change is made in the launcher's own repository and is not part
+  of this page. The kit checks it by the launcher commit named in the Approved: the pin loop refuses to create under any
+  other launcher commit.
+- **(b) the guard's heartbeat timeout is 120 s, not 30 s.** The kit's launch manifest sets it, and the kit checks the
+  evidence after arming: `guard-armed.json` must read `heartbeat_timeout_s` 120.0, or the driver stops before it starts the
+  box's run. The classifier reads the timeout from that same record. A dead controller is then noticed 90 s later, which at
+  USD 0.85 an hour is about USD 0.02.
+
+**An accepted limit.** A check at the create does not cover a controller that becomes starved hours into an eight-hour box.
+The wider heartbeat window covers that only in part. This amendment accepts that exposure and states it; a second starved
+box is not excused (above).
+
+All of this is enforced in the kit, on the controller, and the kit's review checks it.
+
+**Spend.** So far: `pgx2-4090-1-2-1` USD 0.019, `pgx2-4090-r1-2-1` USD 3.388, `pgx2-4090-r2-2-1` USD 4.618,
+`pgx2-4090-1-2-2` USD 0.030 and `pgx2-4090-r3-2-2` USD 0.188, USD 8.24 in all. The lane's worst becomes 8.24 + 9.32 (box 2) +
+5.00 (host faults) + 0.25 (the one retry id, if it is refused before STARTED) = **USD 22.81**, under the USD 35 per-run cap,
+and the launch rule still holds the cap on the ledger's actual spend. The allowances are counted in full, as in the
+registration; in fact the one id is shared, so a box 2 that takes it for a host fault has no id left for a refusal.
+
+**The kit.** The stop reads `controller_starved.py` from the launch commit (sha-pinned) and applies it after the Amendment 1
+classifier and before its "no readable exit code" check. The kit is cut from this amendment's merge and approved afresh.
+
+**The $0 tests** are in `tests/test_controller_starved.py`. They start from the real record, sha-pinned: it is a controller
+starvation and not a controller fault, and Amendment 1's record is the reverse. Then each of the six conditions is broken once
+on a copy of the real record, and so is every file: missing, malformed, unreadable. `tests/test_pgx2.py` holds the new id:
+the runner, the driver and the schedule accept it for PGX2's box 2 and for nothing else, and they refuse r5. Code mutants of the
+classifier were each killed. They are listed in the PR.
