@@ -27,6 +27,27 @@ SUPPORTED = triton is not None and tp._triton_version() in tp.SUPPORTED_TRITON
 gpu = pytest.mark.skipif(not (CUDA and SUPPORTED), reason="needs CUDA and a Triton release the prebound path supports")
 
 
+@pytest.fixture(autouse=True)
+def _compiled_kernels_only(request):
+    """An ``*_interp`` test file switches Triton's interpreter on for its whole process when it is imported, and a kernel decorated after
+    that is no compiled kernel. Nothing here holds for such a kernel, so in that company every other test of this file is skipped and
+    ``test_this_file_passes_with_the_interpreter_off`` runs the file in a process of its own. The switch is read when a test runs, not at
+    import: the file that sets it may be collected after this one."""
+    if os.environ.get("TRITON_INTERPRET") == "1" and request.node.name != "test_this_file_passes_with_the_interpreter_off":
+        pytest.skip("Triton's interpreter is on in this process; this file's tests run in a process of their own")
+
+
+def test_this_file_passes_with_the_interpreter_off():
+    """Which files share a CI shard changes with every new test file, so what this file covers must not depend on its company."""
+    if os.environ.get("TRITON_INTERPRET") != "1":
+        pytest.skip("the interpreter is off: this file's tests ran in this process")
+    env = {k: v for k, v in os.environ.items() if k != "TRITON_INTERPRET"}
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", os.path.abspath(__file__)], env=env, cwd=root,
+                          capture_output=True, text=True, timeout=1800)
+    assert done.returncode == 0 and " passed" in done.stdout, done.stdout[-4000:] + done.stderr[-2000:]
+
+
 def test_on_unless_turned_off(monkeypatch):
     sentinel = object()
     monkeypatch.delenv("E4B_TRITON_PREBIND", raising=False)
