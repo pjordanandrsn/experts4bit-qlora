@@ -1,0 +1,1 @@
+{"settings": {"micro_tokens": 4096, "accum": 2, "attn_4bit": true, "keep_layers_under_gb": 30}}

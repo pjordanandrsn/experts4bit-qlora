@@ -1196,6 +1196,7 @@
   }
  },
  "wrappers": {
+  "bench/fullpass/fullpass_drive.sh": "packs the full pass's kit and hands over with exec to bench/tc1/tc1_drive.sh, whose exit code is its own; its own refusals exit 78",
   "bench/sc2/sc2_qualify_drive.sh": "delegates the run to bench/sc1/sc1_drive.sh and checks its SC1_RUN_NONCE, SC1_SUCCESS.<nonce> and SC1_EXIT_CODE.<nonce> (e4b#2139); its own refusals exit 17, 18 and 25 directly"
  }
 }

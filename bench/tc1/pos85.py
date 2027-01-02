@@ -80,6 +80,7 @@ SOURCE = {"experts4bit-qlora": ("https://github.com/pjordanandrsn/experts4bit-ql
 #: what each commit calls itself. It proves nothing: a commit after a release still carries that release's version
 PINS = {"experts4bit-qlora": "0.60.0", "grouped-nf4-gemm": "0.53.0", "unsloth": "2026.12.16", "unsloth_zoo": "2026.12.13"}
 E4B_SHA, GNF4_SHA = SOURCE["experts4bit-qlora"][1], SOURCE["grouped-nf4-gemm"][1]     # the names the drive and the box script know them by
+PINS_OF_ANOTHER_RUN = "fullpass_pins.json"                 # staged beside this file when another run borrows this kit; TC1_POS85_PINS names it before a box is there
 E4B_CALLS_PER_FORWARD = 2                                  # e4b's counter: one fused call per projection, and an expert forward has two
 TORCH = "2.14.1+cu130"                                    # on both sides; the older rows of this comparison ran on 2.12.1
 UNSLOTH_EXTRA = "cu130-torch2141"                          # the extra of Unsloth's own install line for that torch
@@ -197,6 +198,19 @@ def pins_why(families, e4b_sha, gnf4_sha, unsloth, zoo, e4b_env="", extra_env=""
         if got != want:
             why.append(f"{name}.py is {'absent' if got is None else 'sha256 ' + got[:16]}, not the pinned {want[:16]}")
     return why
+
+
+def repin(path):
+    """Other commits of the four packages, for a run that borrows this kit. Its rules were written for the commits above, so read the new ones first."""
+    global E4B_SHA, GNF4_SHA
+    with open(path, encoding="utf-8") as fh:
+        pins = json.load(fh)
+    for dist, new in pins.items():
+        if dist not in SOURCE or not re.fullmatch(r"[0-9a-f]{40}", new.get("commit") or "") or not new.get("version"):
+            raise SystemExit(f"{os.path.basename(path)}: no version and commit for {dist}, or not one of the four packages")
+    for dist, new in pins.items():
+        SOURCE[dist], PINS[dist] = (SOURCE[dist][0], new["commit"]), new["version"]
+    E4B_SHA, GNF4_SHA = SOURCE["experts4bit-qlora"][1], SOURCE["grouped-nf4-gemm"][1]
 
 
 def pins_line():
@@ -1147,6 +1161,8 @@ def main(argv=None) -> int:
     r.add_argument("dir")
     r.add_argument("--md", default=None)
     a = ap.parse_args(argv)
+    if os.path.isfile(other := os.environ.get("TC1_POS85_PINS") or os.path.join(HERE, PINS_OF_ANOTHER_RUN)):
+        repin(other)
     if a.cmd == "check-pins":
         why = pins_why(a.families, a.e4b_sha, a.gnf4_sha, a.unsloth, a.zoo, a.e4b_env, a.extra_env, a.staged)
         print("; ".join(why) if why else pins_line())

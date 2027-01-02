@@ -1,0 +1,85 @@
+{
+ "adapters_sha256": "67e394cec96349ca1bf7d960d7839ba3edf01a86678664f3e6f36f4e94775021",
+ "arm": "fused",
+ "base": {
+  "model": "Qwen/Qwen3-30B-A3B@main",
+  "quantization": "nf4"
+ },
+ "batch_sha256": "112251969f1d0a3f54b15d0271201d2fba908291d9f202ed6df7add478c8e5e6",
+ "commits": {
+  "arm": {
+   "experts4bit-qlora": "45ef056d8596a766cd1df095db8563a7cf2b4355",
+   "grouped-nf4-gemm": "fff2909bf4c3ed6ca2fc1582ab4876111a5b383b"
+  },
+  "reference": {
+   "experts4bit-qlora": "45ef056d8596a766cd1df095db8563a7cf2b4355",
+   "grouped-nf4-gemm": "fff2909bf4c3ed6ca2fc1582ab4876111a5b383b"
+  }
+ },
+ "control": {
+  "examples": {},
+  "reading": "a9818e202c6e89ee",
+  "verdict": "PASS",
+  "why": [],
+  "worst": null
+ },
+ "different": 0,
+ "examples": {},
+ "expected": 576,
+ "expected_from": {
+  "arm": "installed adapters",
+  "reference": "installed adapters"
+ },
+ "frozen": {
+  "arm": 0,
+  "reference": 0
+ },
+ "kind": "arms",
+ "left_out": {
+  "adapters": [],
+  "count": 0,
+  "names": []
+ },
+ "loss": {
+  "arm": 0.4128909707069397,
+  "reference": 0.4128909707069397
+ },
+ "losses_equal": true,
+ "missing": 0,
+ "mode": {
+  "arm": "train",
+  "reference": "train"
+ },
+ "names_sha256": "d819e846877b3b85894a3a8fd329d4002e0f66f055008b074f13a02827a0b4fc",
+ "not_finite": 0,
+ "objective": "summed CE over the step's 730 label tokens, 4 micro-batches of 4",
+ "readings": {
+  "arm": "4a3ae32348a85881",
+  "reference": "fe4f78cf31e77e81"
+ },
+ "reference": "plain",
+ "reference_unusable": 0,
+ "reference_zero": 0,
+ "same_bytes": 0,
+ "schema": "grad-gate/1",
+ "seed": 0,
+ "slices": {
+  "compared": 24576,
+  "not_exercised": 744
+ },
+ "tolerance": {
+  "reason": "both paths compute the experts in bf16 and add the same products in another order; between them lane RLG's worst expert was 0.0171 apart on this model, one module at a time",
+  "registered": "bench/fullpass/FULLPASS-PREREG.md",
+  "registered_sha256": "73a1671dd353dbd2c8831f32e490762f71cd37a3fc66f94391d0576a816a5ec7",
+  "relative": 0.03
+ },
+ "unlike": [],
+ "verdict": "PASS",
+ "worst": {
+  "name": "model.layers.4.mlp.experts.gate_up_lora_A",
+  "relative": 0.021797229224575287,
+  "slice": 16
+ },
+ "zero": 0,
+ "zero_signs": 0
+}
