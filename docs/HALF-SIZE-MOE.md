@@ -49,6 +49,9 @@ difference is 0.6 points, with one-sided 95 % bounds of 2.1 above and 0.8 below 
 broke down for either. So the cut is not shown to be better, and it is shown to lose less than 4.5 points.
 
 - **One task, one recipe, one cut.** Training was not measured on another task, or on a 24 GB card.
+- **Untrained, the cut loses on LeetCode problems** ([result](../bench/mcr/RESULTS-mcr.md)). Of 2,077 LeetCode problems the whole
+  model solved 76.3 % and the cut 62.9 %, with thinking off and at most 1,024 tokens an answer, a limit the cut ran into nearly three
+  times as often. On math and on shorter code tasks it lost 1.2 to 3.2 points. Whether training closes the gap was not tested.
 - **Measured before release 0.61.0**, whose loader and training path have changed since. The test was not repeated.
 - **An earlier single run missed its bar** ([result](../bench/rct/RESULTS-rct.md)). The score met it, 563 against 588 of 800 right.
   The held-out loss fell 80 % as far as the whole model's, where 90 % was required. In the five runs it fell 80 to 82 % as far, so they
