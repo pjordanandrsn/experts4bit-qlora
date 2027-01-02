@@ -1,0 +1,414 @@
+"""Offloaded NF4 training against a RECYCLED device buffer: the gradient must not move (CPU, bitsandbytes).
+
+bitsandbytes #2034 (fix proposed in #2035, open at the time of writing): ``MatMul4Bit`` keeps the packed weight and its
+``QuantState`` as plain ``ctx`` attributes. Under ``checkpoint(use_reentrant=False)`` the backward runs on the nodes
+of the FIRST forward, so those attributes are the objects that forward saw. A streaming runtime that reuses a small
+ring of device buffers has overwritten them by then, and the backward reads another layer's weight or statistics.
+The forward and the loss stay exact; only the gradient is wrong.
+
+This package has two backward paths that read frozen NF4 storage, and both are held to that scenario here:
+
+* dense offload (``engines/dense_offload.py``): ``_LateBoundMatMul4Bit`` keeps the MODULE and the module's
+  ``QuantState`` object. Backward reads ``mod.weight`` as bound then, and the statistics through that object.
+* expert offload (``engines/offload.py`` with ``_vendor/experts.py``): ``_FrozenLinearRecomputeBackward`` keeps a
+  closure over the packed ``Parameter`` (late-bound: staging rebinds its ``.data``) and over the absmax buffer
+  TENSOR the forward read (early-bound: staging replaces the buffer, the closure keeps the old one).
+
+Neither engine recycles a device buffer today: every stage copies into a fresh tensor, and a tensor an autograd node
+still references is never handed out again. So the ring is this file's: ``_RingDense`` and ``_RingExpert`` call the
+engine's own staging and then move what it staged into one of ``SLOTS`` buffers per tensor, fewer than ``LAYERS``,
+overwritten in place. Everything that produces the gradient is the engine's: the hooks, the residency policy, the
+bind and evict, the autograd Functions, and the checkpoint (PyTorch's non-reentrant one, the reentrant one
+``ckpt_offload`` installs, and none for the dense path, whose backward pre-hook re-stages).
+
+The packed weight and the quantization statistics go through the ring separately and together, with and without
+bitsandbytes' nested statistics (``compress_statistics``: uint8 absmax, ``offset``, ``state2.absmax``,
+``state2.code``). Dense offload does not stream a ``QuantState`` at all (it stays on the device), so the dense
+"stats" arms model a runtime that would: the ring's buffers are bound on the module's own ``QuantState`` objects at
+each stage, the way a stage rebinds ``Parameter.data``. The expert path has no nested arm: ``enable_expert_offload``
+refuses a double-quantized expert absmax by name (``tests/test_absmax_dq.py``).
+
+What the dense "stats" arms do not claim: ``ctx.state`` is the ``QuantState`` OBJECT of the forward. A runtime that
+built a new ``QuantState`` per stage, instead of rebinding tensors on the module's, would be read stale. And
+``state2.code`` goes through the ring but cannot move a gradient: it is the same 256 values for every layer.
+
+Equality is BITWISE (``torch.equal``), not a tolerance. The ring changes where bytes live, never the bytes, the
+operations or their order, and both runs are on the CPU in one process; a stale read of a neighbouring layer's
+``offset`` can be small, and a tolerance wide enough for comfort is wide enough to pass it.
+
+A passing arm also asserts its premise (``_assert_the_ring_was_hostile``): buffers were reused, and layers were
+re-staged after their previous buffer had taken another layer's bytes. The reentrant arms are exact by structure
+(the graph a backward runs is built by the recompute, inside that layer's own staging), so they check the offload,
+not the binding.
+
+Two arms are a recorded exposure, not a pass: with the expert absmax in the ring under the non-reentrant checkpoint,
+the reference expert loop returns a wrong gradient (``xfail(strict=True)``, see ``_EXPERT_ABSMAX_EXPOSURE``).
+"""
+from __future__ import annotations
+
+import warnings
+
+import pytest
+
+from quant_guard import require_quantize
+
+torch = pytest.importorskip("torch")
+bnb = pytest.importorskip("bitsandbytes")
+
+from torch import nn  # noqa: E402
+from torch.utils.checkpoint import checkpoint  # noqa: E402
+
+from experts4bit_qlora import Experts4bit, ExpertsLoRA, enable_expert_offload  # noqa: E402
+from experts4bit_qlora.engines import dense_offload as do  # noqa: E402
+from experts4bit_qlora.engines.ckpt_offload import reentrant_checkpoint  # noqa: E402
+from experts4bit_qlora.engines.offload import _ExpertOffload  # noqa: E402
+
+DEVICE = "cpu"                       # a CPU gate by design: nothing here needs a card, and CI has none
+LAYERS, SLOTS = 5, 3                 # five layers through three buffers per tensor
+H, INTER = 64, 128                   # each dense projection packs to 4096 bytes
+N_EXP, TOP_K, N_TOK = 4, 2, 8
+
+RECYCLE = {"fresh": frozenset(), "packed": frozenset({"packed"}), "stats": frozenset({"stats"}),
+           "both": frozenset({"packed", "stats"})}
+
+
+# ---------------------------------------------------------------------------------------------- the ring --
+class _Ring:
+    """``SLOTS`` buffers per role, reused in turn and overwritten in place.
+
+    A buffer is handed out again only once the staging that filled it is over (its handle evicted, or staged again
+    since): a runtime never overwrites a tensor a staged layer still has bound. A reference an autograd node kept is
+    exactly what that rule does not see, so such a reference reads whatever was staged into the buffer afterwards.
+    """
+
+    def __init__(self, slots: int = SLOTS):
+        self.slots = slots
+        self._bufs: dict = {}        # role -> [[buffer, owner, owner's staging generation], ...]
+        self._turn: dict = {}
+        self._last: dict = {}        # (role, owner) -> the entry that owner's previous staging filled
+        self.staged = 0              # tensors that went through the ring
+        self.recycled = 0            # of those, into a buffer an earlier staging had filled
+        self.clobbered = 0           # re-stagings whose PREVIOUS buffer held another layer's bytes by then
+
+    def put(self, role: str, src, owner):
+        """A ring buffer holding ``src``'s bytes, owned by ``owner``'s current staging.
+
+        A layer is not handed the buffer its own previous staging filled while another is free. Plain rotation can
+        land every backward re-stage in the buffer that layer's forward used (two buffers under the train-prefetch
+        schedule do exactly that), and a stale reference then reads the right bytes by coincidence."""
+        bufs = self._bufs.setdefault(role, [])
+        prev = self._last.get((role, owner))
+        if prev is not None and prev[1] is not owner:
+            self.clobbered += 1      # a reference kept from that staging would read another layer's bytes now
+        self.staged += 1
+        if len(bufs) < self.slots:
+            entry = [torch.empty_like(src), owner, owner._ring_gen]
+            bufs.append(entry)
+        else:
+            free = []
+            for _ in range(self.slots):
+                turn = self._turn.get(role, 0)
+                self._turn[role] = turn + 1
+                cand = bufs[turn % self.slots]
+                if not (cand[1].staged and cand[1]._ring_gen == cand[2]):
+                    free.append(cand)
+            if not free:
+                raise AssertionError(f"ring too small: every {role} buffer is bound to a staged layer")
+            entry = next((c for c in free if c is not prev), free[0])
+            self.recycled += 1
+            entry[1], entry[2] = owner, owner._ring_gen
+        entry[0].copy_(src)
+        self._last[(role, owner)] = entry
+        return entry[0]
+
+    def buffers(self) -> int:
+        return max((len(b) for b in self._bufs.values()), default=0)
+
+
+def _quant_fields(qs) -> dict:
+    """The tensors a 4-bit backward reads from a ``QuantState``: name -> (holder object, attribute)."""
+    out = {"absmax": (qs, "absmax")}
+    if qs.nested:
+        out.update({"offset": (qs, "offset"), "state2.absmax": (qs.state2, "absmax"),
+                    "state2.code": (qs.state2, "code")})
+    return out
+
+
+class _RingDense(do._DenseOffload):
+    """Dense offload's handle, with what it stages moved into the ring. The copy itself is the parent's."""
+
+    ring: _Ring | None = None
+    recycle: frozenset = frozenset()
+
+    def _copy_home_to_device(self, policy: str = "sync") -> None:
+        super()._copy_home_to_device(policy)
+        self._ring_gen = getattr(self, "_ring_gen", 0) + 1
+        ring, recycle = type(self).ring, type(self).recycle
+        if "packed" in recycle:
+            self._staged_dev = {i: ring.put(f"packed.{i}", t, self) for i, t in self._staged_dev.items()}
+        if "stats" in recycle:
+            # Dense offload leaves the QuantState on the device. A runtime that streamed it would bind each stage's
+            # buffers on the module's own QuantState objects (as a stage rebinds Parameter.data); this does that.
+            homes = self.__dict__.setdefault("_stat_homes", {})       # this layer's own statistics, kept off the ring
+            for i, (mod, _attr, _is_param, _home) in enumerate(self.slots):
+                fields = _quant_fields(mod.weight.quant_state)
+                if i not in homes:
+                    homes[i] = {k: getattr(obj, attr).clone() for k, (obj, attr) in fields.items()}
+                for k, (obj, attr) in fields.items():
+                    setattr(obj, attr, ring.put(f"stats.{i}.{k}", homes[i][k], self))
+
+
+class _RingExpert(_ExpertOffload):
+    """Expert offload's handle (the ``handle_cls`` seam), with what it stages moved into the ring."""
+
+    ring: _Ring | None = None
+    recycle: frozenset = frozenset()
+
+    def _copy_home_to_device(self, policy: str = "sync") -> None:
+        super()._copy_home_to_device(policy)
+        self._ring_gen = getattr(self, "_ring_gen", 0) + 1
+        ring, recycle, b = type(self).ring, type(self).recycle, self.base
+        if "packed" in recycle:
+            for n in self._param_names:
+                b._parameters[n].data = ring.put(f"packed.{n}", b._parameters[n].data, self)
+        if "stats" in recycle:
+            for n in self._buffer_names:
+                b._buffers[n] = ring.put(f"stats.{n}", b._buffers[n], self)
+
+
+@pytest.fixture(autouse=True)
+def _clean_class_state():
+    def clean():
+        do._DenseOffload._staged_now.clear()
+        do._DenseOffload._resident.clear()
+        _ExpertOffload._resident = None
+        _ExpertOffload._staged_now.clear()
+        for cls in (_RingDense, _RingExpert):
+            cls.ring, cls.recycle = None, frozenset()
+    clean()
+    yield
+    clean()
+
+
+def _checkpointed(layer, x, ckpt: str):
+    if ckpt == "nonreentrant":
+        return checkpoint(layer, x, use_reentrant=False)
+    if ckpt == "reentrant":
+        return reentrant_checkpoint(layer, x)          # the function ckpt_offload installs on a decoder layer
+    return layer(x)
+
+
+def _same(ref, got) -> bool:
+    return all(torch.equal(a, b) for a, b in zip(ref, got, strict=True))
+
+
+def _assert_the_ring_was_hostile(ring: _Ring, recycle: frozenset) -> None:
+    """The premise of a passing arm: buffers were reused, and layers were re-staged AFTER the buffer their previous
+    staging filled had taken another layer's bytes. Without that a stale reader would pass too."""
+    if not recycle:
+        assert ring.staged == 0
+        return
+    assert ring.buffers() == SLOTS < LAYERS, (ring.buffers(), SLOTS, LAYERS)
+    assert ring.recycled > 0, "the ring never reused a buffer"
+    assert ring.clobbered >= LAYERS, f"only {ring.clobbered} re-stagings found their previous buffer overwritten"
+
+
+# ------------------------------------------------------------------------------------------- dense offload --
+def _q4(i: int, o: int, nested: bool, scale: float):
+    q = bnb.nn.Linear4bit(i, o, bias=False, compute_dtype=torch.float32, compress_statistics=nested, quant_type="nf4",
+                          device=DEVICE)
+    q.weight = bnb.nn.Params4bit(torch.randn(o, i) * scale / i ** 0.5, requires_grad=False, compress_statistics=nested,
+                                 quant_type="nf4", blocksize=64)
+    return q
+
+
+class _DenseBlock(nn.Module):
+    def __init__(self, idx: int, nested: bool):
+        super().__init__()
+        scale = 1.0 + 0.5 * idx                        # a scale per layer: absmax, offset and state2.absmax all differ
+        self.up = _q4(H, INTER, nested, scale)
+        self.down = _q4(INTER, H, nested, scale)
+        self.norm = nn.Parameter(torch.ones(H) + 0.01 * idx)      # trainable, 1-D: stays resident
+
+    def forward(self, x):
+        return x + self.down(torch.relu(self.up(x * self.norm)))
+
+
+class _DenseToy(nn.Module):
+    def __init__(self, nested: bool, ckpt: str):
+        super().__init__()
+        self.layers = nn.ModuleList(_DenseBlock(i, nested) for i in range(LAYERS))
+        self.ckpt = ckpt
+
+    def forward(self, x):
+        for layer in self.layers:
+            x = _checkpointed(layer, x, self.ckpt)
+        return x
+
+
+def _dense_model(nested: bool, ckpt: str):
+    torch.manual_seed(3)
+    m = _DenseToy(nested, ckpt).to(DEVICE)             # Params4bit quantizes on the move
+    m.train()
+    assert all(lay.up.weight.dtype == torch.uint8 and lay.up.weight.quant_state.nested == nested for lay in m.layers)
+    return m
+
+
+def _dense_step(m):
+    for p in m.parameters():
+        p.grad = None
+    x = torch.randn(N_TOK, H, generator=torch.Generator().manual_seed(11)).requires_grad_(True)
+    loss = m(x).pow(2).mean()
+    loss.backward()
+    return [loss.detach(), x.grad.detach().clone()] + [lay.norm.grad.detach().clone() for lay in m.layers]
+
+
+def _offload_dense(m, recycle: frozenset, train_prefetch: bool, monkeypatch) -> _Ring:
+    ring = _RingDense.ring = _Ring()
+    _RingDense.recycle = recycle
+    monkeypatch.setattr(do, "_DenseOffload", _RingDense)         # enable_dense_offload builds its handles by this name
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        handles = do.enable_dense_offload(m, DEVICE, pin=False, min_bytes=1024, prefetch=False,
+                                          train_prefetch=train_prefetch)
+    assert len(handles) == LAYERS and all(type(h) is _RingDense and len(h.slots) == 2 for h in handles)
+    return ring
+
+
+def _require_the_late_bound_route() -> None:
+    why = do.late_bound_4bit_refusal()
+    if why is not None:
+        pytest.skip(f"the late-bound 4-bit backward is not installed here: {why}")
+
+
+@pytest.mark.parametrize("train_prefetch", [False, True], ids=["sync", "train_prefetch"])
+@pytest.mark.parametrize("ckpt", ["nonreentrant", "reentrant", "none"])
+@pytest.mark.parametrize("nested", [False, True], ids=["absmax", "nested"])
+@pytest.mark.parametrize("recycle", list(RECYCLE), ids=list(RECYCLE))
+def test_dense_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(
+        recycle, nested, ckpt, train_prefetch, monkeypatch):
+    _require_the_late_bound_route()
+    ref = _dense_step(_dense_model(nested, ckpt))
+    assert ref[1].abs().max() > 0 and all(g.abs().max() > 0 for g in ref[2:])
+    m = _dense_model(nested, ckpt)
+    ring = _offload_dense(m, RECYCLE[recycle], train_prefetch, monkeypatch)
+    assert all(lay.up._dense_offload_late_bound and lay.down._dense_offload_late_bound for lay in m.layers), "no route"
+    for _ in range(2):                                # twice: the second step starts from a ring that is already full
+        assert _same(ref, _dense_step(m))
+    _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
+
+
+def test_the_ring_gives_a_backward_that_kept_the_forwards_weight_a_wrong_gradient(monkeypatch):
+    """The control that shows the ring bites. With the late-bound route off, bitsandbytes' own ``MatMul4Bit`` (the
+    0.50.2 sources ``_BNB_MIRRORED_SOURCES`` pins) keeps the forward's packed weight on ``ctx``: against the ring that
+    is #2034, a healthy loss and a wrong gradient. Through this package's fresh-tensor staging the same stock path is
+    exact (it only frees nothing), which is why the route exists for memory and the ring is what exposes the read."""
+    if do._bnb_mirror_mismatches():
+        pytest.skip("stock bitsandbytes here is not the pinned 0.50.2 source; what its ctx keeps is not known")
+    ref = _dense_step(_dense_model(True, "nonreentrant"))
+    for recycle, exact in (("fresh", True), ("packed", False)):
+        _RingDense._staged_now.clear()
+        _RingDense._resident.clear()
+        m = _dense_model(True, "nonreentrant")
+        with monkeypatch.context() as mp:
+            mp.setattr(do, "_install_late_bound_backward", lambda handles: 0)
+            _offload_dense(m, RECYCLE[recycle], False, mp)
+        assert not any(getattr(lay.up, "_dense_offload_late_bound", False) for lay in m.layers)
+        got = _dense_step(m)
+        assert torch.equal(ref[0], got[0]), "the forward must stay exact: only a backward reads the recycled buffer"
+        assert torch.equal(ref[1], got[1]) is exact, recycle
+
+
+# ------------------------------------------------------------------------------------------ expert offload --
+class _ExpertBlock(nn.Module):
+    def __init__(self, idx: int):
+        super().__init__()
+        scale = 1.0 + 0.5 * idx
+        base = Experts4bit.from_float(torch.randn(N_EXP, 2 * INTER, H) * scale / H ** 0.5,
+                                      torch.randn(N_EXP, H, INTER) * scale / INTER ** 0.5,
+                                      quant_type="nf4", compute_dtype=torch.float32)
+        self.experts = ExpertsLoRA(base, r=4, alpha=8, dtype=torch.float32)
+        nn.init.normal_(self.experts.gate_up_lora_B, std=0.02)    # a zero adapter would hand the forward to the base
+        nn.init.normal_(self.experts.down_lora_B, std=0.02)
+        self.register_buffer("top_k_index", torch.randint(0, N_EXP, (N_TOK, TOP_K)))
+        self.mix = nn.Parameter(torch.ones(TOP_K) + 0.1 * idx)
+
+    def forward(self, x):
+        weights = torch.softmax(x[:, :TOP_K] * self.mix, dim=-1)
+        return x + 0.1 * self.experts(x, self.top_k_index, weights)
+
+
+class _ExpertToy(nn.Module):
+    def __init__(self, ckpt: str):
+        super().__init__()
+        self.layers = nn.ModuleList(_ExpertBlock(i) for i in range(LAYERS))
+        self.ckpt = ckpt
+
+    def forward(self, x):
+        for layer in self.layers:
+            x = _checkpointed(layer, x, self.ckpt)
+        return x
+
+
+def _expert_model(ckpt: str):
+    require_quantize(DEVICE, "nf4")
+    torch.manual_seed(5)
+    m = _ExpertToy(ckpt).to(DEVICE)
+    m.train()
+    return m
+
+
+def _expert_step(m):
+    for p in m.parameters():
+        p.grad = None
+    x = torch.randn(N_TOK, H, generator=torch.Generator().manual_seed(13)).requires_grad_(True)
+    loss = m(x).pow(2).mean()
+    loss.backward()
+    out = [loss.detach(), x.grad.detach().clone()]
+    for lay in m.layers:
+        out += [lay.mix.grad.detach().clone()] + [p.grad.detach().clone() for n, p in lay.experts.named_parameters()
+                                                  if "lora" in n]
+    return out
+
+
+def _offload_experts(m, recycle: frozenset) -> _Ring:
+    ring = _RingExpert.ring = _Ring()
+    _RingExpert.recycle = recycle
+    for lay in m.layers:
+        h = enable_expert_offload(lay.experts, DEVICE, pin=False, handle_cls=_RingExpert)
+        assert type(h) is _RingExpert and h._buffer_names == ("gate_up_absmax", "down_absmax")
+    return ring
+
+
+# The reference expert loop builds its backward closure over the absmax buffer TENSOR the forward read
+# (``ExpertsLoRA.forward`` -> ``ExpertsNbit._project``: ``functools.partial(self._dequantize_expert, packed, absmax,
+# ...)``), while the packed weight is the ``Parameter``, which follows a re-stage. Under the non-reentrant checkpoint
+# the backward runs that closure from the FIRST forward, so a recycled absmax buffer is read as another layer's.
+# Not reachable through this package's own staging (a fresh tensor per stage, and the closure keeps the old one
+# alive), so no shipped configuration returns this gradient; the fused training forward (``engines/fast.py``) re-reads
+# both through ``weights_fn``. strict: binding the absmax at backward time turns these arms green and this mark red.
+_EXPERT_ABSMAX_EXPOSURE = pytest.mark.xfail(
+    strict=True, raises=AssertionError,
+    reason="_FrozenLinearRecomputeBackward's closure keeps the forward's absmax buffer: a recycled one is read stale")
+
+
+def _expert_arms():
+    for recycle in RECYCLE:
+        for ckpt in ("nonreentrant", "reentrant"):
+            exposed = "stats" in RECYCLE[recycle] and ckpt == "nonreentrant"
+            marks = [_EXPERT_ABSMAX_EXPOSURE] if exposed else []
+            yield pytest.param(recycle, ckpt, id=f"{recycle}-{ckpt}", marks=marks)
+
+
+@pytest.mark.parametrize(("recycle", "ckpt"), list(_expert_arms()))
+def test_expert_offload_gradient_is_bitwise_the_resident_one_through_a_recycled_ring(recycle, ckpt):
+    ref = _expert_step(_expert_model(ckpt))
+    assert all(g.abs().max() > 0 for g in ref[1:])
+    m = _expert_model(ckpt)
+    ring = _offload_experts(m, RECYCLE[recycle])
+    for _ in range(2):
+        got = _expert_step(m)
+        if not torch.equal(ref[0], got[0]):           # not an assert: the exposure arms may fail on the gradient only
+            pytest.fail("the forward must stay exact under every arm")
+        assert _same(ref, got)
+    _assert_the_ring_was_hostile(ring, RECYCLE[recycle])
