@@ -415,10 +415,12 @@ def _experts_resident(layer):
 class _PostImport(importlib.abc.MetaPathFinder):
     """After ``experts4bit_qlora.loader`` executes, its loader is the stand-in: train.py binds it when IT is imported, which the
     census does only after it has set the arm's environment (as on the box). After ``engines.moe_keep`` executes, its residency
-    test reads the CPU's experts as resident."""
+    test reads the CPU's experts as resident. ``engines.one_node_loss`` stays off: the lane's arms ran the stock loss, the default of
+    their commit, and the census clears ``E4B_ONE_NODE_LOSS``. The losses are the same bytes with it, but fewer ops run, and the
+    allocator stand-in looks for dead storages by op count, so it would see other peaks in the expert brackets."""
 
     def find_spec(self, name, path=None, target=None):
-        if name not in ("experts4bit_qlora.loader", "experts4bit_qlora.engines.moe_keep"):
+        if name not in ("experts4bit_qlora.loader", "experts4bit_qlora.engines.moe_keep", "experts4bit_qlora.engines.one_node_loss"):
             return None
         spec = importlib.machinery.PathFinder.find_spec(name, path)
         real_exec = spec.loader.exec_module
@@ -428,6 +430,9 @@ class _PostImport(importlib.abc.MetaPathFinder):
             if name.endswith("loader"):
                 _REAL["load"] = module.load_moe_4bit_streaming
                 module.load_moe_4bit_streaming = _fake_load_moe_4bit_streaming
+            elif name.endswith("one_node_loss"):
+                assert not inspect.signature(module.one_node_loss_requested).parameters
+                module.one_node_loss_requested = lambda: False
             else:
                 assert list(inspect.signature(module._experts_offloaded).parameters) == ["layer"]
                 module._experts_offloaded = _experts_resident

@@ -353,8 +353,8 @@ def moe(monkeypatch, tmp_path):
     td = pytest.importorskip("test_down_skip")
     for name, module in zip(("nf4_qlora", "nf4_route"), td._stub_modules()):
         monkeypatch.setitem(sys.modules, name, module)
-    for var in ("E4B_FUSED_ROPE", "E4B_FUSED_RMSNORM", "E4B_TRAIN_FUSE_QKV", "E4B_CHUNKED_LM_LOSS"):
-        monkeypatch.setenv(var, "0")
+    for var in ("E4B_FUSED_ROPE", "E4B_FUSED_RMSNORM", "E4B_TRAIN_FUSE_QKV", "E4B_CHUNKED_LM_LOSS", "E4B_ONE_NODE_LOSS"):
+        monkeypatch.setenv(var, "0")                       # each refuses by itself; the loss would before the checkpoint can
     monkeypatch.delenv("E4B_CKPT_OFFLOAD", raising=False)
     td._qwen3_moe_checkpoint(str(tmp_path))
 
@@ -369,6 +369,17 @@ def _model_second(model, batch):
     leaves = [p for p in model.parameters() if p.requires_grad]
     first = torch.autograd.grad(model(**batch).loss, leaves, create_graph=True)
     return torch.autograd.grad(sum((g ** 2).sum() for g in first), leaves)
+
+
+def test_under_the_default_the_loss_refuses_first_and_names_the_same_way_out(monkeypatch, moe):
+    load, batch = moe
+    monkeypatch.delenv("E4B_ONE_NODE_LOSS")
+    model = load()
+    with pytest.raises(RuntimeError, match=r"the one-node loss: .*disable_fast_train\(model\)"):
+        model(**batch).loss.backward(create_graph=True)
+    assert fast.disable_fast_train(model) == len(model.model.layers)
+    model.zero_grad()
+    assert any(g.any() for g in _model_second(model, batch))
 
 
 def test_the_experts_own_forward_has_the_second_gradients_autograd_has(monkeypatch, moe):

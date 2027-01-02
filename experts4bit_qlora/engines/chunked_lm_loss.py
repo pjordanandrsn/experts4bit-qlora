@@ -57,8 +57,8 @@ re-runs stock.
 
 ``E4B_CHUNKED_LM_LOSS`` = ``auto`` (the DEFAULT, also when unset): chunks of :data:`DEFAULT_CHUNK` tokens, but only for a training
 forward whose stock fp32 logits (positions x vocabulary x 4 bytes) would reach :data:`AUTO_MIN_LOGITS_BYTES`; a smaller one runs the
-stock forward untouched (``small_calls``). ``1`` or a chunk size in tokens: every training forward chunks. ``0``: the stock loss
-everywhere, nothing patched. Unset, a model the table refuses keeps its stock loss without a warning (the switch was not asked for);
+stock forward untouched (``small_calls``). ``1`` or a chunk size in tokens: every training forward chunks. ``0``: none
+does, nothing is patched here. Unset, a model the table refuses keeps its stock loss without a warning (the switch was not asked for);
 set, the refusal warns. TC1 amendment 44 made ``auto`` the default (with amendment 43's packed rows fitting under it). At the
 field recipe, where a micro-batch's logits are 0.3-0.6 GiB, chunking is a cost: 1.049 of the shipped arm's step on a host-bound
 RTX 5090 (TC1 amendment 41). On packed 4,096-token rows (2.32 GiB a row at Qwen3's vocabulary) it is what lets e4b train at all
@@ -423,7 +423,9 @@ def chunked_lm_loss_refusal(model):
         loss_fn = target.loss_function
     except Exception as e:                                 # an older transformers without the property, or a broken override
         return f"{name}.loss_function cannot be read ({type(e).__name__}: {e})"
-    if loss_fn is not ForCausalLMLoss:
+    from .one_node_loss import one_node_causal_lm_loss       # the stock loss in another shape: a chunked forward never calls either
+
+    if loss_fn is not ForCausalLMLoss and loss_fn is not one_node_causal_lm_loss:
         return f"{name}.loss_function is {getattr(loss_fn, '__qualname__', loss_fn)!r}, not ForCausalLMLoss"
     head = getattr(target, "lm_head", None)
     if not isinstance(head, torch.nn.Module):
