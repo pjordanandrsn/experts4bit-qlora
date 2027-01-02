@@ -1,0 +1,102 @@
+{
+ "outcomes": {
+  "dn_out": {
+   "controls": {
+    "P4": "HELD",
+    "P5": "HELD"
+   },
+   "independent_detected": "HELD",
+   "licence_granted": false,
+   "outcome": "NULL_RESULT",
+   "primary_not_detected": {
+    "S3D": "HELD",
+    "S3N": "HELD"
+   },
+   "primary_usable": {
+    "S3D": "FALSIFIED",
+    "S3N": "FALSIFIED"
+   },
+   "withheld_by": []
+  },
+  "gu_in_delta": {
+   "controls": {
+    "P4": "HELD",
+    "P5": "HELD"
+   },
+   "independent_detected": "UNTESTED",
+   "licence_granted": false,
+   "outcome": "NONE",
+   "primary_not_detected": {
+    "S3D": "UNTESTED",
+    "S3N": "UNTESTED"
+   },
+   "primary_usable": {
+    "S3D": "UNTESTED",
+    "S3N": "UNTESTED"
+   },
+   "withheld_by": []
+  }
+ },
+ "predictions": {
+  "P1": {
+   "cells": {
+    "S3D": "FALSIFIED",
+    "S3N": "FALSIFIED"
+   },
+   "verdict": "FALSIFIED"
+  },
+  "P2": {
+   "cells": {
+    "S3D": "HELD",
+    "S3N": "HELD"
+   },
+   "verdict": "HELD"
+  },
+  "P3": {
+   "cells": {
+    "S3D": "UNTESTED",
+    "S3N": "UNTESTED"
+   },
+   "verdict": "UNTESTED"
+  },
+  "P4": {
+   "cells": {
+    "S3D:dn_in": "HELD",
+    "S3D:gu_out": "HELD",
+    "S3N:dn_in": "HELD",
+    "S3N:gu_out": "HELD"
+   },
+   "verdict": "HELD"
+  },
+  "P5": {
+   "cells": {
+    "S3D~S4D": {
+     "same": 32,
+     "sides": [
+      "gu_out",
+      "dn_out"
+     ],
+     "total": 32,
+     "verdict": "HELD"
+    },
+    "S3N~S4N": {
+     "same": 32,
+     "sides": [
+      "gu_out",
+      "dn_out"
+     ],
+     "total": 32,
+     "verdict": "HELD"
+    }
+   },
+   "verdict": "HELD"
+  },
+  "P6": {
+   "cells": {
+    "QA": "HELD"
+   },
+   "verdict": "HELD"
+  }
+ },
+ "reading": true
+}

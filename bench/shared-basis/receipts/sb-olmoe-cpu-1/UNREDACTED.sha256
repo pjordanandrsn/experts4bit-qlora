@@ -1,0 +1,7 @@
+# sb-olmoe-cpu-1: the five per-adapter outputs exactly as sb_analyze.py wrote them, before their argv paths were redacted.
+# Kept with the session's working files, not in this repository or the receipt store. sha256, then the file.
+ecc137e24211759391e7a71c9e5d484a6767e94a07543eab4d4d8d3643a755eb  reading/S3N.json
+48f5431f378644ae7b3b43b46c61106d162c4e871d0f5de056e024fda97b1517  reading/S3D.json
+db6190376e260d93a0709db4d7ad7efe6e1c4330b5b55cf39c8d04ce8ccf05f3  reading/S4N.json
+574a96bdf5be1b7db34b9cc49ca0b3985eeccdbe96f5f4c84d2c1b400b56b3d8  reading/S4D.json
+407185d9e1dd529439a55ee42ac942c11594fdc554598eaed31ea2baffe86500  reading/QA.json
